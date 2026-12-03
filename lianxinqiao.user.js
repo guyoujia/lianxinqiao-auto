@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.17.8
+// @version      1.17.9
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.17.8';
+  PAGE.__LXQ_HOOK__ = '1.17.9';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.17.8 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.17.9 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.17.8';
+  var VERSION = '1.17.9';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -1059,7 +1059,7 @@
    * ------------------------------------------------------------------ */
   var Blackbox = {
     KEY: 'lxq_blackbox_v1',
-    MAX: 240,
+    MAX: 800,
     _buf: null,
     _last: 0,
     load: function () {
@@ -4139,6 +4139,11 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
     // 每 30 秒写一次心跳，含面板与队列状态
     setInterval(function () {
       try {
+        var _nowBeat = Date.now();
+        if (Blackbox._lastBeat && _nowBeat - Blackbox._lastBeat > 45000) {
+          Blackbox.add('throttle', { gap: Math.round((_nowBeat - Blackbox._lastBeat) / 1000), href: location.pathname }, true);
+        }
+        Blackbox._lastBeat = _nowBeat;
         Blackbox.add('beat', {
           href: location.pathname,
           run: Config.get('enabled'),
