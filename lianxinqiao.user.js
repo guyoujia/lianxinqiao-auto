@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.17.5
+// @version      1.17.6
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.17.5';
+  PAGE.__LXQ_HOOK__ = '1.17.6';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.17.5 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.17.6 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.17.5';
+  var VERSION = '1.17.6';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -749,8 +749,10 @@
             count: Number(cc.count) || 0,
             rate: Number(cc.rate) || 0
           };
-          self._doneIds = {};
-          (cc.sourceList || []).forEach(function (x) { if (x && x.bizId) self._doneIds[x.bizId] = Number(x.credit) || 0; });
+          var newIds = {};
+          (cc.sourceList || []).forEach(function (x) { if (x && x.bizId) newIds[x.bizId] = Number(x.credit) || 0; });
+          // 合并而不是清空：接口偶发失败时不会丢失历史完成记录
+          for (var k in newIds) self._doneIds[k] = newIds[k];
         }).catch(function () {});
 
       var p2 = Net.api('/api/v5/edu/course/get-courses-list',
@@ -760,7 +762,19 @@
           if (arr && arr.length) self._list = arr;
         }).catch(function () {});
 
-      return Promise.all([p1, p2]).then(function () { return self; });
+      return Promise.all([p1, p2]).then(function () {
+        try {
+          localStorage.setItem('lxq_self_v1', JSON.stringify({
+            at: Date.now(),
+            panel: self._panel,
+            ids: Object.keys(self._doneIds || {}),
+            list: (self._list || []).map(function (c) {
+              return { id: c.id, name: c.name, credit: c.credit, courseProgress: c.courseProgress };
+            }).slice(0, 200)
+          }));
+        } catch (e) {}
+        return self;
+      });
     },
 
     panel: function () { return this._panel; },
@@ -4193,6 +4207,17 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
     try {
       window.addEventListener('pagehide', function () { try { SingleTab.release(); } catch (e) {} });
       window.addEventListener('beforeunload', function () { try { SingleTab.release(); } catch (e) {} });
+    } catch (e) {}
+
+    // 恢复上次同步的精品课程数据（避免刷新后丢失已完成记录）
+    try {
+      var selfSt = JSON.parse(localStorage.getItem('lxq_self_v1') || 'null');
+      if (selfSt) {
+        if (selfSt.panel) SelfStudy._panel = selfSt.panel;
+        (selfSt.ids || []).forEach(function (id) { SelfStudy._doneIds[id] = 1; });
+        if (selfSt.list && selfSt.list.length) SelfStudy._list = selfSt.list;
+        SelfStudy._at = selfSt.at || 0;
+      }
     } catch (e) {}
 
     // 精品课程页：自动拉取学分面板与课程列表
