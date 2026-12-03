@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.17.2
+// @version      1.17.3
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.17.2';
+  PAGE.__LXQ_HOOK__ = '1.17.3';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.17.2 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.17.3 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.17.2';
+  var VERSION = '1.17.3';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -1794,7 +1794,7 @@
       if (!st || !st.items) return null;
       for (var i = 0; i < st.items.length; i++) {
         var it = st.items[i];
-        if (it.completed) continue;
+        if (it.completed || it.skipped) continue;
         if ((it.attempts || 0) >= 5) {
           if (!it.skipped) { it.skipped = true; Logger.warn('「' + it.title + '」重试 5 次仍未完成，跳过'); }
           continue;
@@ -1839,6 +1839,9 @@
     open: function (item) {
       if (!item) return false;
       item.attempts = (item.attempts || 0) + 1;
+      var sto = this.load() || {};
+      sto.currentKey = item.key;
+      this.state = sto;
       this.save();
       this.navAt = Date.now();          // 让 step() 在 12 秒内不要重复推进
       Logger.ok('进入必修课（第 ' + (item.order + 1) + ' 门，第 ' + item.attempts + ' 次）：' + item.title);
@@ -2264,6 +2267,21 @@
             }
           } else {
             Logger.warn('课程页长时间没有视频，返回清单重选');
+            // 记录失败次数：连续两次无法播放就跳过这门课，避免死循环
+            var ck = st.currentKey;
+            if (ck && st.items) {
+              for (var ci = 0; ci < st.items.length; ci++) {
+                if (st.items[ci].key !== ck) continue;
+                st.items[ci].attempts = (st.items[ci].attempts || 0) + 1;
+                if (st.items[ci].attempts >= 2) {
+                  st.items[ci].skipped = true;
+                  Logger.warn('「' + st.items[ci].title.slice(0, 16) + '」两次都无法播放，已跳过');
+                }
+                break;
+              }
+              this.state = st;
+              this.save();
+            }
           }
           this.navigate(this.listTarget());
         }
