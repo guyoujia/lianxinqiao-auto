@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.16.8
+// @version      1.16.9
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.16.8';
+  PAGE.__LXQ_HOOK__ = '1.16.9';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.16.8 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.16.9 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.16.8';
+  var VERSION = '1.16.9';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -4070,6 +4070,21 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
         Logger.info('历史记录：该账号所有课程已学完（如平台新增课程，点「开始学习」可重新开始）');
       }
       if (stq && stq.stage) Queue.stage = stq.stage;   // 恢复阶段（req/opt/self）
+
+      // 自愈：若被标记“全部完成”但网络自学还没满，解除锁定并进入网络自学
+      if (Queue.allDone && Config.get('autoSelf')) {
+        Queue.allDone = false;
+        var s2 = Queue.load() || {};
+        s2.allDone = false;
+        s2.stage = 'self';
+        Queue.state = s2;
+        Queue.save();
+        Queue.stage = 'self';
+        Logger.info('必修/选修已完成 → 解除“全部完成”锁定，进入网络自学阶段');
+        if (!/\/course/i.test(location.pathname)) {
+          setTimeout(function () { try { Queue.enterStage('self'); } catch (e) {} }, 1500);
+        }
+      }
       // 精品课程页一律按「网络自学」处理，避免把精品课程当成必修课去学
       if (/\/course/i.test(location.pathname)) Queue.stage = 'self';
     } catch (e) {}
