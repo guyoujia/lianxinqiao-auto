@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.17.4
+// @version      1.17.5
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.17.4';
+  PAGE.__LXQ_HOOK__ = '1.17.5';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.17.4 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.17.5 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.17.4';
+  var VERSION = '1.17.5';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -2721,7 +2721,32 @@
         this.stallTicks++;
         var limit = Number(Config.get('stallTimeout') || 20);
         if (this.stallTicks === limit) {
-          Logger.warn('播放停滞 ' + this.stallTicks + ' 秒，执行恢复');
+          this.recoverCount = (this.recoverCount || 0) + 1;
+          Logger.warn('播放停滞 ' + this.stallTicks + ' 秒，执行恢复（第 ' + this.recoverCount + ' 次）');
+          if (this.recoverCount >= 5) {
+            // 反复卡死多半是资源不可用：标记跳过并回当前阶段清单
+            this.recoverCount = 0;
+            try {
+              var stR = Queue.load() || {};
+              var ckR = stR.currentKey;
+              if (ckR && stR.items) {
+                for (var ri = 0; ri < stR.items.length; ri++) {
+                  if (stR.items[ri].key !== ckR) continue;
+                  stR.items[ri].attempts = (stR.items[ri].attempts || 0) + 1;
+                  if (stR.items[ri].attempts >= 2) {
+                    stR.items[ri].skipped = true;
+                    Logger.warn('「' + stR.items[ri].title.slice(0, 16) + '」反复卡死，已跳过');
+                  }
+                  break;
+                }
+                Queue.state = stR;
+                Queue.save();
+              }
+            } catch (e) {}
+            Logger.warn('本课反复卡死，返回清单换课');
+            Queue.navigate(Queue.listTarget());
+            return;
+          }
           this.recover(v);
         }
       } else {
