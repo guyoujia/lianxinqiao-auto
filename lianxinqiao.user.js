@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.17.3
+// @version      1.17.4
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.17.3';
+  PAGE.__LXQ_HOOK__ = '1.17.4';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.17.3 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.17.4 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.17.3';
+  var VERSION = '1.17.4';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -2223,6 +2223,38 @@
 
     step: function () {
       if (SingleTab.occupied()) return;
+
+      // 视频资源本身报错（如 error.code=4 源不可用）：重试多次仍不行就回清单并跳过该课
+      try {
+        var vErr = Video.find();
+        if (vErr && vErr.error) {
+          this.errTicks = (this.errTicks || 0) + 1;
+          if (this.errTicks === 3) Logger.warn('视频资源报错（code=' + vErr.error.code + '），继续重试…');
+          if (this.errTicks >= 8) {
+            this.errTicks = 0;
+            var stE = this.load() || {};
+            var ckE = stE.currentKey;
+            if (ckE && stE.items) {
+              for (var ei = 0; ei < stE.items.length; ei++) {
+                if (stE.items[ei].key !== ckE) continue;
+                stE.items[ei].attempts = (stE.items[ei].attempts || 0) + 1;
+                if (stE.items[ei].attempts >= 2) {
+                  stE.items[ei].skipped = true;
+                  Logger.warn('「' + stE.items[ei].title.slice(0, 16) + '」视频资源不可用，已跳过');
+                }
+                break;
+              }
+              this.state = stE;
+              this.save();
+            }
+            Logger.warn('视频资源报错，返回清单换课');
+            this.navigate(this.listTarget());
+            return;
+          }
+        } else {
+          this.errTicks = 0;
+        }
+      } catch (e) {}
       if (this.allDone) {
         Status.set('全部课程已学完（等待新任务）');
         return;
