@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.18.0
+// @version      1.18.1
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.18.0';
+  PAGE.__LXQ_HOOK__ = '1.18.1';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.18.0 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.18.1 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.18.0';
+  var VERSION = '1.18.1';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -2082,6 +2082,12 @@
       var st = this.load();
       var url = this.listTarget() || '';
       if (!url) { Logger.warn('没有记录清单地址，无法返回'); return false; }
+      try {
+        if (url.split('#')[0] === location.href.split('#')[0]) {
+          Logger.warn('要返回的清单就是当前页，跳过刷新（避免自我刷新循环）');
+          return false;
+        }
+      } catch (e) {}
       Logger.ok('返回清单并重新加载页面（' + (why || '') + '）');
       this.listAt = Date.now();
       try {
@@ -2247,7 +2253,7 @@
     listTarget: function () {
       if (this.stage === 'self') return location.origin + '/course';
       var st = this.load();
-      return (st && st.listUrl) || location.href;
+      return (st && st.listUrl) || '';        // 没有记录就返回空，绝不回退成当前页
     },
 
     /* ---------------- 列表页判断与推进 ---------------- */
@@ -4443,6 +4449,8 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
       apiDump: function () { return Net.saveCaptures(); },
       apiUrls: function () { return (Net.urls || []).slice(); },
       apiList: ApiList,
+      safeReload: SafeReload,
+      storming: function () { return STORMING; },
       selfSync: function () {
         return SelfStudy.sync(true).then(function () {
           return { panel: SelfStudy._panel, courses: (SelfStudy._list || []).length };

@@ -101,7 +101,11 @@ ok('静音生效', vid.muted === true, 'muted=' + vid.muted);
 ok('倍速纠正到 1.5', Math.abs(vid.playbackRate - 1.5) < 0.01, 'playbackRate=' + vid.playbackRate);
 ok('确认弹窗被自动点击', hit.ok1 >= 1, 'ok1 命中 ' + hit.ok1);
 ok('随堂测未被误点', hit.ok2 === 0, 'ok2 命中 ' + hit.ok2);
-ok('片尾自动切下一节', hit.next >= 1, 'next 命中 ' + hit.next);
+// 夹具没有章节列表：此时"点下一节按钮"或"判定本课结束并回清单"都是正确行为；
+// 关键是必须主动推进，不能停在片尾不动
+const returned = !!w.sessionStorage.getItem('lxq_return_v1');
+ok('片尾主动推进（下一节 或 回清单）', hit.next >= 1 || returned,
+  'next 命中 ' + hit.next + '，回清单=' + returned);
 ok('控制面板已渲染', !!w.document.getElementById('lxq-panel-host'), '');
 const cfg = w.__LXQ__ ? w.__LXQ__.config() : {};
 ok('配置可回读', cfg.enabled === true && Number(cfg.rate) === 1.5, JSON.stringify({ enabled: cfg.enabled, rate: cfg.rate }));
