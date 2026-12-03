@@ -2,10 +2,12 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.16.7
+// @version      1.16.8
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
+// @updateURL    https://raw.githubusercontent.com/guyoujia/lianxinqiao-auto/main/lianxinqiao.user.js
+// @downloadURL  https://raw.githubusercontent.com/guyoujia/lianxinqiao-auto/main/lianxinqiao.user.js
 // @run-at       document-start
 // @grant        unsafeWindow
 // @note         带 grant 才能用沙箱注入，政务站点的 CSP 拦不住；页面级功能走 unsafeWindow
@@ -32,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.16.7';
+  PAGE.__LXQ_HOOK__ = '1.16.8';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.16.7 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.16.8 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -65,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.16.7';
+  var VERSION = '1.16.8';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
