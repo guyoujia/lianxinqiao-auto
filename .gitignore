@@ -14,3 +14,4 @@ lianxinqiao-profile/
 日志/
 *.blackbox.json
 lxq-*.json
+.lxq-github-token

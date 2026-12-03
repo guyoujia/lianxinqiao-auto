@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.16.6
+// @version      1.16.7
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -32,11 +32,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.16.6';
+  PAGE.__LXQ_HOOK__ = '1.16.7';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.16.6 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.16.7 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -65,7 +65,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.16.6';
+  var VERSION = '1.16.7';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -2080,6 +2080,11 @@
     // 全部课程学完：只输出一次，之后不再做任何课程操作
     markAllDone: function (why) {
       if (this.allDone) return;
+      if (Config.get('autoSelf') && !SelfStudy.reached() && this.stage !== 'self') {
+        Logger.info('必修+选修已达标，但网络自学还未满 ' + SelfStudy.target() + ' 学时，继续进入网络自学');
+        this.selfTried = false;
+        if (this.tryAutoSelf()) return;
+      }
       this.allDone = true;
       var st = this.load() || { items: [] };
       st.allDone = true;
@@ -2336,6 +2341,11 @@
       if (!item) {
         // ① 学时/总进度已达标 → 全部学完，收尾
         if (Hours.done()) {
+          // 必修+选修已经达标，但网络自学（每年 50 学时）可能还没完成
+          if (this.stage !== 'self' && Config.get('autoSelf') && !SelfStudy.reached()) {
+            this.selfTried = false;
+            if (this.tryAutoSelf()) return;
+          }
           this.markAllDone('学时或总进度已达标');
           return;
         }
