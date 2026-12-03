@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.19.0
+// @version      1.19.1
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.19.0';
+  PAGE.__LXQ_HOOK__ = '1.19.1';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.19.0 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.19.1 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.19.0';
+  var VERSION = '1.19.1';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -2348,7 +2348,7 @@
               for (var ei = 0; ei < stE.items.length; ei++) {
                 if (stE.items[ei].key !== ckE) continue;
                 stE.items[ei].attempts = (stE.items[ei].attempts || 0) + 1;
-                if (stE.items[ei].attempts >= 2) {
+                if (stE.items[ei].attempts >= 2 && !STORMING) {
                   stE.items[ei].skipped = true;
                   Logger.warn('「' + stE.items[ei].title.slice(0, 16) + '」视频资源不可用，已跳过');
                 }
@@ -2415,7 +2415,7 @@
               for (var ci = 0; ci < st.items.length; ci++) {
                 if (st.items[ci].key !== ck) continue;
                 st.items[ci].attempts = (st.items[ci].attempts || 0) + 1;
-                if (st.items[ci].attempts >= 2) {
+                if (st.items[ci].attempts >= 2 && !STORMING) {
                   st.items[ci].skipped = true;
                   Logger.warn('「' + st.items[ci].title.slice(0, 16) + '」两次都无法播放，已跳过');
                 }
@@ -2843,7 +2843,7 @@
                 for (var ri = 0; ri < stR.items.length; ri++) {
                   if (stR.items[ri].key !== ckR) continue;
                   stR.items[ri].attempts = (stR.items[ri].attempts || 0) + 1;
-                  if (stR.items[ri].attempts >= 2) {
+                  if (stR.items[ri].attempts >= 2 && !STORMING) {
                     stR.items[ri].skipped = true;
                     Logger.warn('「' + stR.items[ri].title.slice(0, 16) + '」反复卡死，已跳过');
                   }
