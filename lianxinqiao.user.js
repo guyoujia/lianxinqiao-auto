@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.19.2
+// @version      1.19.3
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.19.2';
+  PAGE.__LXQ_HOOK__ = '1.19.3';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.19.2 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.19.3 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.19.2';
+  var VERSION = '1.19.3';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -2333,7 +2333,7 @@
     },
 
     step: function () {
-      if (STORMING) { Status.set('刷新风暴熔断中'); return; }
+      if (isStorming()) { Status.set('刷新风暴熔断中'); return; }
       if (SingleTab.occupied()) return;
 
       // 视频资源本身报错（如 error.code=4 源不可用）：重试多次仍不行就回清单并跳过该课
@@ -2350,7 +2350,7 @@
               for (var ei = 0; ei < stE.items.length; ei++) {
                 if (stE.items[ei].key !== ckE) continue;
                 stE.items[ei].attempts = (stE.items[ei].attempts || 0) + 1;
-                if (stE.items[ei].attempts >= 2 && !STORMING) {
+                if (stE.items[ei].attempts >= 2 && !isStorming()) {
                   stE.items[ei].skipped = true;
                   Logger.warn('「' + stE.items[ei].title.slice(0, 16) + '」视频资源不可用，已跳过');
                 }
@@ -2417,7 +2417,7 @@
               for (var ci = 0; ci < st.items.length; ci++) {
                 if (st.items[ci].key !== ck) continue;
                 st.items[ci].attempts = (st.items[ci].attempts || 0) + 1;
-                if (st.items[ci].attempts >= 2 && !STORMING) {
+                if (st.items[ci].attempts >= 2 && !isStorming()) {
                   st.items[ci].skipped = true;
                   Logger.warn('「' + st.items[ci].title.slice(0, 16) + '」两次都无法播放，已跳过');
                 }
@@ -2845,7 +2845,7 @@
                 for (var ri = 0; ri < stR.items.length; ri++) {
                   if (stR.items[ri].key !== ckR) continue;
                   stR.items[ri].attempts = (stR.items[ri].attempts || 0) + 1;
-                  if (stR.items[ri].attempts >= 2 && !STORMING) {
+                  if (stR.items[ri].attempts >= 2 && !isStorming()) {
                     stR.items[ri].skipped = true;
                     Logger.warn('「' + stR.items[ri].title.slice(0, 16) + '」反复卡死，已跳过');
                   }
@@ -4196,7 +4196,12 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
     }
   };
 
-  var STORMING = false;
+  // 熔断状态按截止时间动态判定，过期即自动解除（不再用启动时的快照）
+  function isStorming() {
+    try {
+      return Number(sessionStorage.getItem('lxq_storm_until_v1') || 0) > Date.now();
+    } catch (e) { return false; }
+  }
 
   var bootedFlag = false;
   function boot() {
@@ -4205,10 +4210,10 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
 
     // 刷新风暴熔断：60 秒内加载超过 3 次就停手 30 分钟
     try {
-      STORMING = SafeReload.boot();
-      if (STORMING) {
-        Logger.err('检测到刷新风暴：本次进入熔断，30 分钟内不再自动刷新，也不再推进队列');
-        Status.set('刷新风暴熔断中（30 分钟）');
+      SafeReload.boot();
+      if (isStorming()) {
+        Logger.err('检测到刷新风暴：进入熔断，期间不自动刷新、不推进队列（到期自动解除）');
+        Status.set('刷新风暴熔断中');
       }
     } catch (e) {}
 
@@ -4491,7 +4496,7 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
       apiUrls: function () { return (Net.urls || []).slice(); },
       apiList: ApiList,
       safeReload: SafeReload,
-      storming: function () { return STORMING; },
+      storming: isStorming,
       selfSync: function () {
         return SelfStudy.sync(true).then(function () {
           return { panel: SelfStudy._panel, courses: (SelfStudy._list || []).length };
