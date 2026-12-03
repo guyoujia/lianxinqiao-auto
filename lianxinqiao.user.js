@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.16.9
+// @version      1.17.0
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.16.9';
+  PAGE.__LXQ_HOOK__ = '1.17.0';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.16.9 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.17.0 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.16.9';
+  var VERSION = '1.17.0';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -1974,7 +1974,7 @@
     // 强制整页回到清单：SPA 内部跳转不会重新注入脚本，面板可能一直是残废状态
     hardReturn: function (why) {
       var st = this.load();
-      var url = (st && st.listUrl) || '';
+      var url = this.listTarget() || '';
       if (!url) { Logger.warn('没有记录清单地址，无法返回'); return false; }
       Logger.ok('返回清单并重新加载页面（' + (why || '') + '）');
       this.listAt = Date.now();
@@ -2137,6 +2137,13 @@
       } catch (e) { return false; }
     },
 
+    // 当前阶段对应的清单页地址（网络自学 = /course）
+    listTarget: function () {
+      if (this.stage === 'self') return location.origin + '/course';
+      var st = this.load();
+      return (st && st.listUrl) || location.href;
+    },
+
     /* ---------------- 列表页判断与推进 ---------------- */
     isListPage: function () {
       if (this.stage === 'self') return /\/course/i.test(location.pathname);
@@ -2256,7 +2263,7 @@
           } else {
             Logger.warn('课程页 6 秒内没有视频，返回清单重选');
           }
-          this.navigate(st.listUrl);
+          this.navigate(this.listTarget());
         }
         return;
       }
