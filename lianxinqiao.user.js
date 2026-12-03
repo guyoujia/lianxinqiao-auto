@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.17.9
+// @version      1.18.0
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.17.9';
+  PAGE.__LXQ_HOOK__ = '1.18.0';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.17.9 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.18.0 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.17.9';
+  var VERSION = '1.18.0';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -1185,6 +1185,70 @@
    *     2) 卡片里有标题锚点 <a href>，或一段 4~60 字的纯文本标题
    *     3) 必修/选修归属：卡片自带标签 → 就近的标题容器 → 都没有则视为必修
    * ------------------------------------------------------------------ */
+  /* ---------------- 刷新安全闸 ----------------
+   * 所有整页刷新必须走 SafeReload.do()：
+   *   · 60 秒内只允许一次
+   *   · 每小时最多 5 次
+   *   · 60 秒内页面加载超过 3 次 → 熔断 30 分钟，任何代码都不许再刷新
+   */
+  var SafeReload = {
+    KEY: 'lxq_safe_reload_v1',
+    BOOT_KEY: 'lxq_boots_v1',
+    STORM_KEY: 'lxq_storm_until_v1',
+
+    // 页面加载时调用：统计加载频率，超阈值则熔断
+    boot: function () {
+      var storm = false;
+      try {
+        var now = Date.now();
+        var until = Number(sessionStorage.getItem(this.STORM_KEY) || 0);
+        if (until > now) storm = true;
+
+        var arr = [];
+        try { arr = JSON.parse(sessionStorage.getItem(this.BOOT_KEY) || '[]') || []; } catch (e) { arr = []; }
+        arr = arr.filter(function (t) { return now - t < 60000; });
+        arr.push(now);
+        sessionStorage.setItem(this.BOOT_KEY, JSON.stringify(arr.slice(-12)));
+
+        if (arr.length > 3 && !storm) {
+          sessionStorage.setItem(this.STORM_KEY, String(now + 30 * 60000));
+          storm = true;
+          try { Logger.err('检测到 60 秒内加载 ' + arr.length + ' 次，判定为刷新风暴 → 熔断 30 分钟，期间不再自动刷新'); } catch (e) {}
+        }
+      } catch (e) {}
+      return storm;
+    },
+
+    can: function () {
+      try {
+        var now = Date.now();
+        if (Number(sessionStorage.getItem(this.STORM_KEY) || 0) > now) {
+          return { ok: false, why: '刷新风暴熔断中' };
+        }
+        var r = JSON.parse(sessionStorage.getItem(this.KEY) || 'null') || { n: 0, t: now, last: 0 };
+        if (now - r.t > 3600000) r = { n: 0, t: now, last: 0 };
+        if (r.n >= 5) return { ok: false, why: '本小时刷新已达 5 次上限' };
+        if (r.last && now - r.last < 60000) return { ok: false, why: '距上次刷新不足 60 秒' };
+        return { ok: true, rec: r };
+      } catch (e) { return { ok: true, rec: { n: 0, t: Date.now(), last: 0 } }; }
+    },
+
+    do: function (why) {
+      var c = this.can();
+      if (!c.ok) {
+        try { Logger.warn('拒绝刷新（' + c.why + '）：' + (why || '')); } catch (e) {}
+        return false;
+      }
+      var r = c.rec;
+      r.n++;
+      r.last = Date.now();
+      try { sessionStorage.setItem(this.KEY, JSON.stringify(r)); } catch (e) {}
+      try { Logger.warn('刷新页面（本小时第 ' + r.n + ' 次）：' + (why || '')); } catch (e) {}
+      setTimeout(function () { try { location.reload(); } catch (e) {} }, 300);
+      return true;
+    }
+  };
+
   function stageLabel(stage) {
     if (stage === 'opt') return '选修课 ';
     if (stage === 'self') return '网络自学课程 ';
@@ -2027,7 +2091,7 @@
       try {
         if (location.href === url) {
           try { sessionStorage.setItem('lxq_self_reload_v1', '1'); } catch (e) {}
-          location.reload();          // 已经在清单页 → 只刷新
+          SafeReload.do('回清单（已在清单页）');   // 受刷新闸约束
         } else {
           location.href = url;        // 整页跳转，脚本会重新注入
         }
@@ -2261,6 +2325,7 @@
     },
 
     step: function () {
+      if (STORMING) { Status.set('刷新风暴熔断中'); return; }
       if (SingleTab.occupied()) return;
 
       // 视频资源本身报错（如 error.code=4 源不可用）：重试多次仍不行就回清单并跳过该课
@@ -2996,7 +3061,7 @@
             sessionStorage.setItem(RELOAD_KEY, JSON.stringify(guard));
             Logger.warn('多次恢复失败，刷新页面（本小时第 ' + guard.n + ' 次）');
             try { sessionStorage.setItem('lxq_self_reload_v1', '1'); } catch (e) {}
-            setTimeout(function () { location.reload(); }, 1200);
+            SafeReload.do('多次恢复失败');
             return;
           }
         } catch (e) {}
@@ -3392,7 +3457,7 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
       Logger.warn('面板持续丢失超过 15 秒 → 刷新页面恢复（第 ' + this.watchdogFires + ' 次）');
       Logger.info('平台有断点续播，刷新后本节会从上一次的位置继续，不会重看');
       try { sessionStorage.setItem('lxq_self_reload_v1', '1'); } catch (e) {}
-      try { location.reload(); } catch (e) {}
+      SafeReload.do('看门狗：面板丢失');
     },
 
     watch: function () {
@@ -3659,7 +3724,7 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
       q('#btnRefresh').addEventListener('click', function () {
         Logger.ok('手动刷新并解锁');
         try { SingleTab.release(true); } catch (e) {}
-        setTimeout(function () { try { location.reload(); } catch (e) {} }, 200);
+        SafeReload.do('手动刷新并解锁');
       });
 
       q('#btnResetQ').addEventListener('click', function () {
@@ -4097,10 +4162,21 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
     }
   };
 
+  var STORMING = false;
+
   var bootedFlag = false;
   function boot() {
     if (bootedFlag) return;
     bootedFlag = true;
+
+    // 刷新风暴熔断：60 秒内加载超过 3 次就停手 30 分钟
+    try {
+      STORMING = SafeReload.boot();
+      if (STORMING) {
+        Logger.err('检测到刷新风暴：本次进入熔断，30 分钟内不再自动刷新，也不再推进队列');
+        Status.set('刷新风暴熔断中（30 分钟）');
+      }
+    } catch (e) {}
 
     // 恢复本标签页的历史日志（跨课程、跨刷新保留）
     try {
@@ -4357,7 +4433,7 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
       unlock: function () { try { SingleTab.release(true); } catch (e) {} return 'released'; },
       reload: function () {
         try { SingleTab.release(true); } catch (e) {}
-        setTimeout(function () { try { location.reload(); } catch (e) {} }, 200);
+        SafeReload.do('手动刷新并解锁');
         return 'reloading';
       },
       stage: function () { return Queue.stage; },
