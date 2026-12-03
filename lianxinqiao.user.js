@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.17.6
+// @version      1.17.7
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.17.6';
+  PAGE.__LXQ_HOOK__ = '1.17.7';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.17.6 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.17.7 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.17.6';
+  var VERSION = '1.17.7';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -4342,7 +4342,12 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
           return { panel: SelfStudy._panel, courses: (SelfStudy._list || []).length };
         });
       },
-      selfStats: function () { var t = SelfStudy.target(); return { total: SelfStudy.parse().length, earned: SelfStudy.earned(), target: t, reached: SelfStudy.earned() >= t }; },
+      selfStats: function () {
+        var t = SelfStudy.target();
+        var list = (SelfStudy._list && SelfStudy._list.length) ? SelfStudy._list : SelfStudy.parse();
+        var earned = SelfStudy.earned();
+        return { total: list.length, earned: earned, target: t, reached: earned >= t };
+      },
       injectCapture: function (url, body) { Net.capture(url, body, ''); return (Net.captures || []).length; },
       apiCaptures: function () { return (Net.captures || []).map(function (c) { return { url: c.url, len: c.len, head: c.body.slice(0, 200) }; }); },
       status: function () { return Status.line; },
