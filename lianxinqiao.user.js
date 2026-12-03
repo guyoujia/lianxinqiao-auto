@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.18.1
+// @version      1.19.0
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.18.1';
+  PAGE.__LXQ_HOOK__ = '1.19.0';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.18.1 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.19.0 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.18.1';
+  var VERSION = '1.19.0';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -3376,11 +3376,32 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
     closedHosts: function () {
       try { return JSON.parse(localStorage.getItem(CLOSED_KEY) || '[]') || []; } catch (e) { return []; }
     },
-    isClosed: function () { return this.closedHosts().indexOf(location.hostname) !== -1; },
-    closeHere: function () {
+    // 永久不显示：只由 ?lxq=0 显式触发
+    isClosedPermanent: function () { return this.closedHosts().indexOf(location.hostname) !== -1; },
+    // 临时隐藏：点 × 只影响当前标签页会话（关闭标签页即恢复）
+    hiddenSession: function () {
+      try {
+        var h = JSON.parse(sessionStorage.getItem('lxq_panel_hidden_v1') || 'null');
+        return !!(h && h.host === location.hostname && Date.now() < (h.until || 0));
+      } catch (e) { return false; }
+    },
+    hideSession: function () {
+      try {
+        sessionStorage.setItem('lxq_panel_hidden_v1', JSON.stringify({
+          host: location.hostname, until: Date.now() + 8 * 3600000
+        }));
+      } catch (e) {}
+      try { Blackbox.add('panelClose', { host: location.hostname, mode: 'session' }, true); } catch (e) {}
+      Logger.info('面板已隐藏（仅本次会话有效；刷新或新标签页会恢复）');
+      this.unmount();
+    },
+    isClosed: function () { return this.isClosedPermanent() || this.hiddenSession(); },
+    closeHere: function () { this.hideSession(); },
+    closeHerePermanent: function () {
       var a = this.closedHosts();
       if (a.indexOf(location.hostname) === -1) a.push(location.hostname);
       try { localStorage.setItem(CLOSED_KEY, JSON.stringify(a)); } catch (e) {}
+      try { Blackbox.add('panelClose', { host: location.hostname, mode: 'permanent' }, true); } catch (e) {}
       this.unmount();
     },
     reopen: function () {
@@ -3484,6 +3505,11 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
 
     // 页面重新渲染会把宿主节点删掉，这里做自愈：节点没了就重建
     heal: function () {
+      // 会话隐藏到期后自动失效，便于恢复
+      try {
+        var hh = JSON.parse(sessionStorage.getItem('lxq_panel_hidden_v1') || 'null');
+        if (hh && Date.now() >= (hh.until || 0)) sessionStorage.removeItem('lxq_panel_hidden_v1');
+      } catch (e) {}
       if (!IS_TOP || !Config.get('showPanel') || this.isClosed()) return;
       try {
         // 关键：从未挂载成功（mounted=false）时也要补挂，否则一次失败就永久没面板
@@ -4355,6 +4381,19 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
       // 立即监听 DOM 变化 + 每秒兜底自愈
       try { Panel.watch(); } catch (e) {}
       setInterval(function () { try { Panel.heal(); } catch (e) {} }, 1000);
+    }
+
+    // 显式 ?lxq=0 才永久隐藏
+    if (/[?&]lxq=0/.test(location.search)) {
+      try { Panel.closeHerePermanent(); } catch (e) {}
+    }
+    // 旧的永久拉黑（历史版本点 × 留下的）自动解除，避免面板永久消失
+    if (IS_TOP && Panel.isClosedPermanent() && !/[?&]lxq=0/.test(location.search)) {
+      try {
+        Panel.reopen();
+        Blackbox.add('panelRecover', { host: location.hostname }, true);
+        Logger.ok('本站曾被永久隐藏（旧版 × 按钮留下），已自动解除');
+      } catch (e) {}
     }
 
     // 曾被点过 ×（本站不再显示）时，不要让面板永远消失：自动恢复一次并说明

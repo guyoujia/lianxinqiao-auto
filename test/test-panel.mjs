@@ -60,13 +60,24 @@ const w2 = makeDom('http://another.example.org/x?lxq=1', { lxq_auto_config_v1: C
 await wait(900);
 ok('?lxq=1 直接展开面板', !!w2.document.getElementById('lxq-panel-host'), '');
 
-// ---------------- 4. 手动关闭过的站点不再打扰 ----------------
+// ---------------- 4. 旧的“永久关闭”记录会被自动解除（迁移） ----------------
 const w3 = makeDom('http://closed.example.net/y', {
   lxq_auto_config_v1: CFG,
   lxq_auto_closed_hosts_v1: JSON.stringify(['closed.example.net']),
 });
 await wait(900);
-ok('手动关闭过的站点不显示启动球', !w3.document.getElementById('lxq-launcher'), '');
+const stillClosed = JSON.parse(w3.localStorage.getItem('lxq_auto_closed_hosts_v1') || '[]');
+ok('旧永久关闭记录被自动解除', stillClosed.indexOf('closed.example.net') === -1, JSON.stringify(stillClosed));
+ok('解除后启动球恢复显示', !!w3.document.getElementById('lxq-launcher'), '');
+
+// ---------------- 4b. ?lxq=0 才是真正的永久隐藏 ----------------
+const w3b = makeDom('http://closed.example.net/y?lxq=0', {
+  lxq_auto_config_v1: CFG,
+});
+await wait(900);
+const perm = JSON.parse(w3b.localStorage.getItem('lxq_auto_closed_hosts_v1') || '[]');
+ok('?lxq=0 写入永久隐藏', perm.indexOf('closed.example.net') !== -1, JSON.stringify(perm));
+ok('永久隐藏时不显示启动球', !w3b.document.getElementById('lxq-launcher'), '');
 
 // ---------------- 5. 控制台接口能手动唤起 ----------------
 const w4 = makeDom('http://manual.example.cn/z', { lxq_auto_config_v1: CFG });
