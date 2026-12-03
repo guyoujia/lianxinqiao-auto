@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.19.5
+// @version      1.19.6
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.19.5';
+  PAGE.__LXQ_HOOK__ = '1.19.6';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.19.5 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.19.6 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.19.5';
+  var VERSION = '1.19.6';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -2335,6 +2335,16 @@
     step: function () {
       if (SingleTab.occupied()) return;
 
+      // 连续失败冷却：多半是平台限流/CDN 会话失效，继续跑只会把课程全部误标跳过
+      try {
+        var cool = Number(sessionStorage.getItem('lxq_fail_cool_v1') || 0);
+        if (cool > Date.now()) {
+          var left = Math.ceil((cool - Date.now()) / 60000);
+          Status.set('连续载入失败，冷却中（还剩 ' + left + ' 分钟）');
+          return;
+        }
+      } catch (e) {}
+
       // 视频资源本身报错（如 error.code=4 源不可用）：重试多次仍不行就回清单并跳过该课
       try {
         var vErr = Video.find();
@@ -2410,6 +2420,15 @@
             }
           } else {
             Logger.warn('课程页长时间没有视频，返回清单重选');
+            try {
+              var fc = Number(sessionStorage.getItem('lxq_fail_seq_v1') || 0) + 1;
+              sessionStorage.setItem('lxq_fail_seq_v1', String(fc));
+              if (fc >= 3) {
+                sessionStorage.setItem('lxq_fail_cool_v1', String(Date.now() + 10 * 60000));
+                sessionStorage.setItem('lxq_fail_seq_v1', '0');
+                Logger.warn('连续 ' + fc + ' 门课载入失败，冷却 10 分钟（多半是平台限流）');
+              }
+            } catch (e) {}
             // 记录失败次数：连续两次无法播放就跳过这门课，避免死循环
             var ck = st.currentKey;
             if (ck && st.items) {
@@ -2820,6 +2839,13 @@
 
       // 倍速：每拍对一次，平台回写成 1x 也会被访问器当场纠回来
       RateLock.apply(v, Number(Config.get('rate') || 1));
+
+      // 一旦有视频在正常推进，清零连续失败计数
+      try {
+        if (v && !v.paused && Number(v.currentTime) > 3 && Number(v.duration) > 0) {
+          if (Number(sessionStorage.getItem('lxq_fail_seq_v1') || 0) !== 0) sessionStorage.setItem('lxq_fail_seq_v1', '0');
+        }
+      } catch (e) {}
 
       // 自动播放
       if (v.paused && Config.get('autoplay')) {
