@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.17.7
+// @version      1.17.8
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.17.7';
+  PAGE.__LXQ_HOOK__ = '1.17.8';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.17.7 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.17.8 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.17.7';
+  var VERSION = '1.17.8';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -211,6 +211,31 @@
     maxMinutes: 0,
     showPanel: true
   };
+
+  /* 单实例守卫：
+   * 同一个页面只允许一份脚本运行。多份同时跑（Tampermonkey + 扩展、或重复注入）
+   * 会互相抢面板、互相判定"面板丢失"，进而触发刷新风暴。
+   */
+  var SECONDARY = false;
+  try {
+    var REG_KEY = '__LXQ_INSTANCES__';
+    var reg = window[REG_KEY];
+    if (!reg || typeof reg !== 'object') { reg = { list: [] }; window[REG_KEY] = reg; }
+    var nowI = Date.now();
+    reg.list = (reg.list || []).filter(function (x) { return x && nowI - x.at < 12000; });
+    if (reg.list.length) {
+      SECONDARY = true;
+    } else {
+      var me = { at: nowI };
+      reg.list.push(me);
+      setInterval(function () { me.at = Date.now(); }, 5000);
+    }
+  } catch (e) {}
+
+  if (SECONDARY) {
+    try { console.log('[连心桥] 检测到本页已有实例在运行，本份脚本转为静默（不挂面板、不操作页面）'); } catch (e) {}
+    return;
+  }
 
   var Config = {
     _c: null,
