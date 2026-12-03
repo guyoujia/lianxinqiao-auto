@@ -1,0 +1,16 @@
+# 依赖与构建产物
+node_modules/
+extension/*.zip
+
+# 本地测试与临时文件
+mock/
+*.log
+tmp/
+.DS_Store
+
+# 用户数据（绝不入库）
+profile/
+lianxinqiao-profile/
+日志/
+*.blackbox.json
+lxq-*.json

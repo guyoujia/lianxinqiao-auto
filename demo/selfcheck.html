@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>连心桥助手 · 自检</title>
+<style>
+  body { margin: 0; background: #0f141d; color: #dfe7f3; font: 15px/1.7 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 30px 22px 140px; }
+  h1 { font-size: 20px; color: #5aa8ff; margin: 0 0 6px; }
+  .sub { color: #6b7d96; font-size: 13px; margin-bottom: 22px; }
+  .card { background: #141a24; border: 1px solid #273245; border-radius: 10px; padding: 16px 18px; margin-bottom: 14px; }
+  .big { font-size: 26px; font-weight: 700; margin-bottom: 6px; }
+  .pass { color: #6fd38b; } .fail { color: #ff7b7b; } .wait { color: #f0b955; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td { padding: 5px 0; border-bottom: 1px dashed #1f2a3a; vertical-align: top; }
+  td:first-child { color: #8fa4bf; width: 130px; }
+  td.v { color: #dfe7f3; font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
+  .hint { color: #9fd0ff; font-size: 13px; line-height: 1.8; }
+  code { background: #1b2433; padding: 1px 6px; border-radius: 4px; color: #9fd0ff; }
+  .steps { margin: 8px 0 0; padding-left: 20px; color: #c6d3e4; font-size: 13.5px; }
+  .steps li { margin: 5px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>连心桥助手 · 自检页</h1>
+  <div class="sub">这个页面不连任何网站，只用来判断「脚本能不能在你这台电脑的浏览器里跑起来」。用 360 浏览器直接打开本文件即可。</div>
+
+  <div class="card">
+    <div class="big wait" id="verdict">检测中…</div>
+    <div class="hint" id="advice">请稍候 2 秒</div>
+  </div>
+
+  <div class="card">
+    <table id="rows">
+      <tr><td>脚本执行</td><td class="v" id="r-script">—</td></tr>
+      <tr><td>版本</td><td class="v" id="r-version">—</td></tr>
+      <tr><td>启动球</td><td class="v" id="r-launcher">—</td></tr>
+      <tr><td>面板</td><td class="v" id="r-panel">—</td></tr>
+      <tr><td>页面地址</td><td class="v" id="r-url">—</td></tr>
+      <tr><td>渲染模式</td><td class="v" id="r-mode">—</td></tr>
+      <tr><td>浏览器</td><td class="v" id="r-ua">—</td></tr>
+      <tr><td>加载错误</td><td class="v" id="r-err">—</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="hint"><b>怎么读这个结果</b></div>
+    <ul class="steps">
+      <li><b>启动球 = 有</b> → 脚本本身没问题。问题在网站那边：脚本没被注入，检查 360 是否在<b>极速模式</b>、Tampermonkey 是否启用、是否允许在目标域名运行。</li>
+      <li><b>脚本执行 = 否</b> → 连这个页面都没跑起来，说明浏览器内核/扩展环境有问题（很可能整个浏览器在 IE 兼容模式）。</li>
+      <li><b>渲染模式 = IE 兼容</b> → 切到极速模式，扩展只在 Chromium 内核下工作。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+  window.__lxqErrors = [];
+  window.onerror = function (msg, src, line, col) {
+    window.__lxqErrors.push(msg + ' @' + (src || '').split('/').pop() + ':' + line + ':' + col);
+    return false;
+  };
+</script>
+
+<!-- 直接当普通脚本加载，不依赖 Tampermonkey -->
+<script src="../lianxinqiao.user.js"></script>
+
+<script>
+  function $(id) { return document.getElementById(id); }
+  function setRow(id, ok, text) {
+    var el = $(id);
+    el.textContent = text;
+    el.style.color = ok === true ? '#6fd38b' : ok === false ? '#ff7b7b' : '#dfe7f3';
+  }
+
+  setTimeout(function () {
+    var hasScript = typeof window.__LXQ__ !== 'undefined';
+    var version = hasScript ? window.__LXQ__.version : '未加载';
+    var launcher = document.getElementById('lxq-launcher');
+    var panelHost = document.getElementById('lxq-panel-host');
+
+    // 强制展开一次面板，验证面板本身能不能画出来
+    if (hasScript && !panelHost) {
+      try { window.__LXQ__.panel(); } catch (e) {}
+    }
+    panelHost = document.getElementById('lxq-panel-host');
+
+    setRow('r-script', hasScript, hasScript ? '是' : '否');
+    setRow('r-version', true, version);
+    setRow('r-launcher', !!launcher, launcher ? '已渲染（右下角蓝色「连」球）' : '未渲染');
+    setRow('r-panel', !!panelHost, panelHost ? '已渲染' : '未渲染');
+    setRow('r-url', true, location.href.slice(0, 90));
+    setRow('r-mode', !document.documentMode, document.documentMode ? 'IE 兼容模式（documentMode=' + document.documentMode + '）' : '标准内核');
+    setRow('r-ua', true, navigator.userAgent.slice(0, 120));
+    setRow('r-err', window.__lxqErrors.length === 0, window.__lxqErrors.length ? window.__lxqErrors.join(' | ') : '无');
+
+    var verdict = $('verdict'), advice = $('advice');
+    if (hasScript && launcher) {
+      verdict.className = 'big pass';
+      verdict.textContent = '✓ 脚本运行正常';
+      advice.innerHTML = '右下角应该有个蓝色「连」球，点它就能展开面板。' +
+        '如果这个页面能出来、但学院网站不行，那就是网站那边没注入（内核模式 / 扩展权限 / 白名单）。';
+    } else if (hasScript) {
+      verdict.className = 'big fail';
+      verdict.textContent = '✗ 脚本运行了，但界面没画出来';
+      advice.innerHTML = '脚本已注入（版本 ' + version + '），但启动球没渲染。请把下面这张表截图发我。';
+    } else {
+      verdict.className = 'bad fail';
+      verdict.textContent = '✗ 脚本完全没执行';
+      advice.innerHTML = document.documentMode
+        ? '当前是 <b>IE 兼容模式</b>：地址栏右侧的闪电/兼容图标点一下，切到<b>极速模式</b>后刷新本页。'
+        : '脚本文件没加载成功。确认 <code>selfcheck.html</code> 和 <code>lianxinqiao.user.js</code> 在同一个目录结构里（selfcheck 在 demo 目录下，脚本在上一级目录）。';
+    }
+  }, 1600);
+</script>
+</body>
+</html>

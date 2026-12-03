@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>模拟课程页 · 连心桥助手自测</title>
+<style>
+  body { margin: 0; background: #0f141d; color: #dfe7f3; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 24px 18px 120px; }
+  h1 { font-size: 18px; color: #5aa8ff; margin: 0 0 4px; }
+  .meta { color: #6b7d96; font-size: 12px; margin-bottom: 16px; }
+  .player { background: #000; border: 1px solid #273245; border-radius: 10px; overflow: hidden; position: relative; }
+  video { display: block; width: 100%; height: auto; }
+  .bigplay {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.35); cursor: pointer; font-size: 42px; color: #fff;
+  }
+  .tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
+  button { padding: 7px 13px; border-radius: 6px; border: 1px solid #2b3c58; background: #22304a; color: #cfe0f5; cursor: pointer; }
+  button:hover { filter: brightness(1.15); }
+  button.pri { background: #1f5fa8; border-color: #2f7ad0; color: #fff; }
+  .mask {
+    position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none;
+    align-items: center; justify-content: center; z-index: 999;
+  }
+  .mask.on { display: flex; }
+  .box { width: 380px; background: #fff; color: #222; border-radius: 8px; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+  .box .t { padding: 18px 20px 8px; font-size: 15px; }
+  .box .b { padding: 4px 20px 18px; color: #555; font-size: 13px; line-height: 1.6; }
+  .box .f { text-align: right; padding: 12px 16px; border-top: 1px solid #eee; background: #fafafa; }
+  .box .f button { margin-left: 8px; }
+  .box .ok { background: #1677ff; color: #fff; border-color: #1677ff; }
+  .log { margin-top: 16px; background: #0b1018; border: 1px solid #1f2a3a; border-radius: 8px; padding: 10px 12px;
+    font: 12px/1.7 ui-monospace, Menlo, Consolas, monospace; color: #93a7c0; max-height: 180px; overflow: auto; }
+  .log b { color: #6fd38b; }
+  .note { color: #6b7d96; font-size: 12px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 id="secTitle">第一章 · 第一节（模拟）</h1>
+  <div class="meta">本页仅用于验证助手逻辑，不含任何平台数据</div>
+
+  <div class="player">
+    <video id="vid" src="https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4" muted playsinline></video>
+    <div class="bigplay" id="bigplay">▶</div>
+  </div>
+
+  <div class="tools">
+    <button class="pri" id="btnDialog">弹「继续学习」确认框</button>
+    <button id="btnQuiz">弹随堂测（判断题）</button>
+    <button id="btnEnd">跳到片尾</button>
+    <button id="btnNext">下一节</button>
+  </div>
+
+  <div class="log" id="log"></div>
+  <div class="note">
+    自测要点：① 面板「开始」后视频应自动播放、静音、按设定倍速；
+    ② 点「弹确认框」应被自动点掉；③ 点「弹随堂测」应暂停播放并在面板里告警（不猜答案）；
+    ④ 点「跳到片尾」应自动点「下一节」。
+  </div>
+</div>
+
+<!-- 确认框 -->
+<div class="mask" id="maskConfirm">
+  <div class="box el-message-box">
+    <div class="t">提示</div>
+    <div class="b">你已连续观看 20 分钟，是否继续学习？</div>
+    <div class="f">
+      <button id="btnQuit">退出</button>
+      <button class="ok" id="btnGoOn">继续学习</button>
+    </div>
+  </div>
+</div>
+
+<!-- 随堂测 -->
+<div class="mask" id="maskQuiz">
+  <div class="box el-dialog">
+    <div class="t">随堂练习</div>
+    <div class="b">
+      单选题：下列关于网络安全责任制的说法，正确的是（　）
+      <div><label><input type="radio" name="q" /> A. 仅管理员负责</label></div>
+      <div><label><input type="radio" name="q" /> B. 谁主管谁负责</label></div>
+      <div><label><input type="radio" name="q" /> C. 与个人无关</label></div>
+    </div>
+    <div class="f"><button class="ok">确定</button></div>
+  </div>
+</div>
+
+<script>
+  var logBox = document.getElementById('log');
+  function log(s) {
+    var d = document.createElement('div');
+    d.innerHTML = '<b>›</b> ' + s;
+    logBox.appendChild(d);
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  var vid = document.getElementById('vid');
+  var bigplay = document.getElementById('bigplay');
+
+  bigplay.addEventListener('click', function () {
+    vid.play();
+    bigplay.style.display = 'none';
+    log('原生遮罩播放，已隐藏遮罩');
+  });
+  vid.addEventListener('play', function () { log('video 事件：play'); });
+  vid.addEventListener('pause', function () { log('video 事件：pause'); });
+  vid.addEventListener('ended', function () { log('video 事件：ended'); });
+  vid.addEventListener('ratechange', function () { log('video 事件：ratechange → ' + vid.playbackRate.toFixed(1) + 'x'); });
+
+  var maskConfirm = document.getElementById('maskConfirm');
+  document.getElementById('btnDialog').onclick = function () { maskConfirm.classList.add('on'); };
+  document.getElementById('btnGoOn').onclick = function () { maskConfirm.classList.remove('on'); log('用户/助手点击了「继续学习」'); };
+  document.getElementById('btnQuit').onclick = function () { maskConfirm.classList.remove('on'); log('点击了「退出」'); };
+
+  var maskQuiz = document.getElementById('maskQuiz');
+  document.getElementById('btnQuiz').onclick = function () { maskQuiz.classList.add('on'); };
+  maskQuiz.querySelector('.ok').onclick = function () { maskQuiz.classList.remove('on'); log('提交了随堂测答案'); };
+
+  document.getElementById('btnEnd').onclick = function () {
+    if (vid.duration) { vid.currentTime = Math.max(0, vid.duration - 1); log('已跳到片尾前 1 秒'); }
+    else { log('视频元数据还没加载完（需要联网取示例视频）'); }
+  };
+
+  var sec = 1;
+  document.getElementById('btnNext').onclick = function () {
+    sec++;
+    document.getElementById('secTitle').textContent = '第一章 · 第' + sec + '节（模拟）';
+    log('进入第 ' + sec + ' 节');
+    // 模拟换课后重置播放进度
+    if (vid.duration) vid.currentTime = 0;
+    bigplay.style.display = 'flex';
+  };
+</script>
+</body>
+</html>

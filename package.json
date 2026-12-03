@@ -1,0 +1,12 @@
+{
+  "name": "lianxinqiao-auto",
+  "version": "1.16.6",
+  "private": true,
+  "description": "内蒙古网络学院（连心桥）自动学习用户脚本",
+  "scripts": {
+    "test": "for f in test/*.mjs; do node \"$f\"; done"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1"
+  }
+}

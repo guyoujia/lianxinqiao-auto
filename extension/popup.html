@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>连心桥助手</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0; width: 292px; padding: 12px;
+    background: #141a24; color: #dfe7f3;
+    font: 13px/1.55 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  h1 { font-size: 13px; margin: 0 0 2px; color: #5aa8ff; font-weight: 600; }
+  .sub { font-size: 10px; color: #6b7d96; margin-bottom: 10px; }
+  .row { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; }
+  label { cursor: pointer; display: flex; align-items: center; gap: 7px; color: #c6d3e4; }
+  input[type=checkbox] { width: 16px; height: 16px; accent-color: #1f5fa8; cursor: pointer; }
+  input[type=range] { width: 118px; accent-color: #1f5fa8; }
+  input[type=number] { width: 62px; background: #1d2735; border: 1px solid #2b374a; border-radius: 5px; color: #dfe7f3; padding: 3px 6px; }
+  .val { color: #5aa8ff; font-weight: 600; }
+  .ps { display: flex; gap: 4px; }
+  .pbtn { flex: none; padding: 2px 7px; font-size: 11px; border-radius: 4px; background: #1d2735; color: #9fb6d0; border: 1px solid #2b3c58; }
+  .pbtn.on { background: #1f5fa8; color: #fff; border-color: #2f7ad0; }
+  hr { border: 0; border-top: 1px solid #273245; margin: 9px 0; }
+  .btns { display: flex; gap: 6px; margin-top: 8px; }
+  button {
+    flex: 1; padding: 7px 4px; border-radius: 6px; cursor: pointer;
+    background: #22304a; color: #cfe0f5; border: 1px solid #2b3c58; font-size: 12px;
+  }
+  button.pri { background: #1f5fa8; border-color: #2f7ad0; color: #fff; }
+  button:hover { filter: brightness(1.12); }
+  .hint { margin-top: 9px; font-size: 10px; color: #61748c; word-break: break-all; }
+  .host { color: #9fd0ff; }
+</style>
+</head>
+<body>
+  <h1>连心桥自动学习助手</h1>
+  <div class="sub">v1.0.0 · 仅对「已启用站点」生效</div>
+
+  <div class="row">
+    <label><input type="checkbox" id="enabled" /> 启用自动学习</label>
+  </div>
+  <div class="row"><label><input type="checkbox" id="autoplay" /> 自动播放</label>
+    <label><input type="checkbox" id="mute" /> 静音</label></div>
+  <div class="row"><label><input type="checkbox" id="autoNext" /> 自动下一节</label>
+    <label><input type="checkbox" id="killDialog" /> 确认弹窗</label></div>
+  <div class="row"><label><input type="checkbox" id="keepVisible" /> 后台伪装</label>
+    <label><input type="checkbox" id="idleJitter" /> 活动保活</label></div>
+  <div class="row"><label><input type="checkbox" id="quizGuard" /> 弹题拦截</label>
+    <label><input type="checkbox" id="autoPickSingle" /> 选首项</label></div>
+
+  <hr />
+
+  <div class="row"><span>倍速</span>
+    <span><input type="range" id="rate" min="1" max="3" step="0.1" /> <b class="val" id="rateV">1.0x</b></span></div>
+  <div class="row"><span>快捷</span>
+    <span class="ps"><button class="pbtn" data-rate="1.5">1.5</button><button class="pbtn" data-rate="2">2.0</button><button class="pbtn" data-rate="2.5">2.5</button><button class="pbtn" data-rate="3">3.0</button></span></div>
+  <div class="row"><label><input type="checkbox" id="lockRate" /> 锁定倍速（平台改不动）</label></div>
+  <div class="row"><span>时间上限(分钟，0 不限)</span><input type="number" id="maxMinutes" min="0" step="10" /></div>
+
+  <div class="btns">
+    <button id="enableHere" class="pri">本站启用</button>
+    <button id="save">保存下发</button>
+  </div>
+
+  <div class="hint">当前站点：<span class="host" id="host">—</span><br />
+    改完点「保存下发」立即写入内容脚本；面板上也可以直接操作。</div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

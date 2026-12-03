@@ -1,0 +1,39 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>学习中心 · 必修课</title>
+<style>
+body{margin:0;background:#0f141d;color:#dfe7f3;font:14px/1.6 -apple-system,"PingFang SC",sans-serif}
+.wrap{max-width:820px;margin:0 auto;padding:26px 18px}
+h1{font-size:17px;color:#5aa8ff;margin:0 0 4px}.sub{color:#6b7d96;font-size:12px;margin-bottom:16px}
+.sec{color:#8fa4bf;font-size:13px;margin:18px 0 8px;border-left:3px solid #2f7ad0;padding-left:8px}
+.course-item{display:flex;align-items:center;gap:12px;background:#141a24;border:1px solid #232f42;border-radius:8px;padding:12px 14px;margin-bottom:9px}
+.course-item a{color:#dfe7f3;text-decoration:none;flex:1}.course-name{font-size:14px}
+.tag{font-size:11px;padding:1px 7px;border-radius:10px;background:#1f2b3d;color:#7ea6d8}
+.course-progress{font-size:12px;color:#8fa4bf;min-width:86px;text-align:right}
+.done{color:#6fd38b}.hours{margin-top:18px;color:#8fd0a0;font-size:13px}
+</style></head><body><div class="wrap">
+<h1>学习中心</h1><div class="sub">本地模拟页：验证「自动按顺序学完必修课」</div>
+<div class="sec">必修课</div>
+<div id="list"></div>
+<div class="sec">选修课</div>
+<div class="course-item"><a href="course.html?n=9"><div class="course-name">选修 · 公文写作</div></a>
+<span class="tag">选修</span><span class="course-progress">未开始</span></div>
+<div class="hours" id="hours"></div>
+</div>
+<script>
+var COURSES = [
+  {n:1, name:'第一章 政治理论专题'},
+  {n:2, name:'第二章 网络安全基础'},
+  {n:3, name:'第三章 保密工作实务'}
+];
+var prog = JSON.parse(localStorage.getItem('demo_progress') || '{}');
+var box = document.getElementById('list');
+COURSES.forEach(function(c){
+  var p = prog[c.n] || 0;
+  var txt = p >= 100 ? '已完成 100%' : (p > 0 ? '学习中 ' + p + '%' : '未开始');
+  var cls = p >= 100 ? 'done' : '';
+  box.insertAdjacentHTML('beforeend',
+    '<div class="course-item"><a href="course.html?n=' + c.n + '"><div class="course-name">' + c.name + '</div></a>' +
+    '<span class="tag">必修</span><span class="course-progress ' + cls + '">' + txt + '</span></div>');
+});
+var doneCount = COURSES.filter(function(c){ return (prog[c.n]||0) >= 100; }).length;
+document.getElementById('hours').textContent = '已获学时 ' + (doneCount * 8) + '/' + (COURSES.length * 8) + '（模拟，每门 8 学时）';
+</script></body></html>
