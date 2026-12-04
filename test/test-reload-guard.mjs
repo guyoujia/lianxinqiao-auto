@@ -46,9 +46,9 @@ const r3 = w3.eval('window.__LXQ__.safeReload.can()');
 ok('本小时 5 次后拒绝刷新', r3.ok === false && /5 次/.test(r3.why), JSON.stringify(r3));
 
 // 4) 风暴熔断：60 秒内已有 4 次加载
-const w4 = mk({ lxq_boots_v1: JSON.stringify([1, 2, 3].map(i => Date.now() - i * 1000)) });
+const w4 = mk({ lxq_boots_v1: JSON.stringify(Array.from({length: 11}, (_, i) => Date.now() - i * 1000)) });
 const storm = w4.eval('({ storm: window.__LXQ__.storming(), can: window.__LXQ__.safeReload.can() })');
-ok('60 秒内 4 次加载触发熔断', storm.storm === true, JSON.stringify(storm.storm));
+ok('60 秒内 11 次加载触发熔断', storm.storm === true, JSON.stringify(storm.storm));
 ok('熔断期间拒绝刷新', storm.can.ok === false && /熔断/.test(storm.can.why), JSON.stringify(storm.can));
 
 let fail = 0;

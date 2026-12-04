@@ -42,12 +42,18 @@ ok('初始化回写被静默纠回（不投降）',
   Math.abs(v.playbackRate - 3) < 0.05 && w.__LXQ__.config().lockRate === true,
   'rate=' + v.playbackRate + ' lockRate=' + w.__LXQ__.config().lockRate);
 
-// ---------- 2. 稳定播放后被纠正一次 → 立刻投降 ----------
-await wait(3000);                 // 越过 2.5 秒宽限期
-v.playbackRate = 1;               // 平台干预
-await wait(120);
-
-ok('被纠正一次即投降', Math.abs(v.playbackRate - 1) < 0.05, 'rate=' + v.playbackRate);
+// ---------- 2. 真正播放中反复被改回 → 3 次之后才投降 ----------
+// 模拟“已经在正常播放”（本节位置 > 20 秒、已有缓冲数据）
+Object.defineProperty(v, 'currentTime', { get: () => 120, configurable: true });
+Object.defineProperty(v, 'readyState', { get: () => 4, configurable: true });
+await wait(12500);                 // 越过 12 秒初始化宽限期
+v.playbackRate = 1;  await wait(60);          // 第 1 次
+v.playbackRate = 1;  await wait(60);          // 第 2 次
+await wait(60);
+ok('前两次仍坚持 2x/3x（不轻易投降）', w.__LXQ__.config().lockRate === true,
+  'lockRate=' + w.__LXQ__.config().lockRate);
+v.playbackRate = 1;  await wait(120);         // 第 3 次 → 投降
+ok('连续三次被改回才投降', Math.abs(v.playbackRate - 1) < 0.05, 'rate=' + v.playbackRate);
 ok('倍速锁自动关闭', w.__LXQ__.config().lockRate === false, 'lockRate=' + w.__LXQ__.config().lockRate);
 ok('配置倍速降为 1', Number(w.__LXQ__.config().rate) === 1, 'rate=' + w.__LXQ__.config().rate);
 
