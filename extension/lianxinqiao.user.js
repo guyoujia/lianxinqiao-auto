@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.19.6
+// @version      1.19.7
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.19.6';
+  PAGE.__LXQ_HOOK__ = '1.19.7';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.19.6 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.19.7 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.19.6';
+  var VERSION = '1.19.7';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -3041,6 +3041,21 @@
       v.__lxqHooked = true;
       // 先装倍速锁，再挂事件；顺序反了会被播放器初始化时的 setter 抢先写回
       if (Config.get('lockRate')) RateLock.install(v);
+
+      // 新课程页的播放器初始化会把倍速重置成 1x：
+      // 视频元素一出现就立刻校正一次，不等下一次 tick
+      try { if (Config.get('enabled')) RateLock.apply(v, Config.get('rate')); } catch (e) {}
+      // 播放器 ready/开始播放时再校正（只在本页前 2 分钟内，避免和平台无限拉锯）
+      (function () {
+        var t0 = Date.now();
+        ['loadedmetadata', 'durationchange', 'canplay', 'playing'].forEach(function (ev) {
+          v.addEventListener(ev, function () {
+            if (!Config.get('enabled')) return;
+            if (Date.now() - t0 > 120000) return;
+            try { RateLock.apply(v, Config.get('rate')); } catch (e) {}
+          });
+        });
+      })();
       var self = this;
       v.addEventListener('ended', function () {
         if (!Config.get('enabled')) return;
