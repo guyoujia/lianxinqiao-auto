@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.19.10
+// @version      1.19.11
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.19.10';
+  PAGE.__LXQ_HOOK__ = '1.19.11';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.19.10 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.19.11 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.19.10';
+  var VERSION = '1.19.11';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -2398,13 +2398,17 @@
 
       var st = this.load();
 
-      // 不在列表页：说明进了某门课但没抓到视频，超时就回列表
-      if (st && st.listUrl && !this.isListPage()) {
+      // 在课程详情页但不是清单页：说明进了课却没抓到视频
+      var onDetail = /\/detail\//i.test(location.pathname);
+      if (onDetail && !this.isListPage()) {
         // 页面还没加载完（播放器、m3u8 首次加载较慢）先不计时
         if (document.readyState !== 'complete') { return; }
+        if (!this.noVideoAt) this.noVideoAt = Date.now();
         this.offTicks++;
-        if (this.offTicks >= 15) {
+        var waitMs = Date.now() - (this.noVideoAt || Date.now());
+        if (this.offTicks >= 10 || waitMs > 75000) {
           this.offTicks = 0;
+          this.noVideoAt = 0;
           // 判断是否为“课程不存在/已下线”的错误页
           var badPage = false;
           try {
