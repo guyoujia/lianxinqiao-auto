@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.19.9
+// @version      1.19.10
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.19.9';
+  PAGE.__LXQ_HOOK__ = '1.19.10';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.19.9 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.19.10 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.19.9';
+  var VERSION = '1.19.10';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -481,6 +481,9 @@
         }
       }
     },
+    // 绝不点击会触发整页刷新的按钮（否则黑屏页会陷入“刷新→还是黑屏→再刷新”）
+    RISKY_RE: /刷新|重新加载|重新载入|重新进入|reload/i,
+
     findOk: function (box) {
       var all = [];
       try { all = Array.prototype.slice.call(box.querySelectorAll('button, a, span, div[role="button"], .el-button, .layui-layer-btn0, .btn')); } catch (e) { return null; }
@@ -488,6 +491,7 @@
       for (i = 0; i < all.length; i++) {
         t = txt(all[i]);
         if (!t || t.length > 10) continue;
+        if (this.RISKY_RE.test(t)) { Logger.warn('跳过一个会触发刷新的按钮「' + t + '」'); continue; }
         for (var j = 0; j < SELECTORS.okWords.length; j++) {
           if (t === SELECTORS.okWords[j] && isVisible(all[i])) return all[i];
         }
@@ -495,6 +499,7 @@
       for (i = 0; i < all.length; i++) {
         t = txt(all[i]);
         if (!t || t.length > 10) continue;
+        if (this.RISKY_RE.test(t)) continue;
         for (var m = 0; m < SELECTORS.okWords.length; m++) {
           if (t.indexOf(SELECTORS.okWords[m]) !== -1 && isVisible(all[i])) return all[i];
         }
