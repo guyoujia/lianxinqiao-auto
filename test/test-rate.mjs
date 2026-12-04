@@ -58,7 +58,7 @@ ok('平台回写 1x 被当场纠回', Math.abs(a.vid.playbackRate - 2) < 0.05, '
 
 // 模拟平台写回（阈值以下会纠回；达到 6 次会「投降」，见 test-surrender.mjs）
 for (let i = 0; i < 3; i++) a.vid.playbackRate = 1;
-await wait(50);
+await wait(500);       // 等延后校正生效
 ok('连续回写 3 次仍保持 2x（未触发投降）', Math.abs(a.vid.playbackRate - 2) < 0.05, 'playbackRate=' + a.vid.playbackRate);
 
 // 超高倍速应被截断到 16

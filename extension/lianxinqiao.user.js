@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.19.14
+// @version      1.20.0
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.19.14';
+  PAGE.__LXQ_HOOK__ = '1.20.0';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.19.14 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.20.0 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.19.14';
+  var VERSION = '1.20.0';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -878,6 +878,78 @@
         Logger.info('精品课程切换到分类：' + (name || '全部'));
         return true;
       } catch (e) { return false; }
+    }
+  };
+
+  /* 学时看板：直接读平台学分面板，不做本地估算
+   *   classCredit  → 集中培训（含网络专题=必修+选修、脱产等，这里只取总数）
+   *   courseCredit → 网络自学（精品课程）
+   */
+  var Credit = {
+    KEY: 'lxq_credit_v1',
+    _data: null,          // { ji:{done,total,rate}, zi:{done,total,rate}, at }
+    _timer: null,
+    _busy: false,
+
+    load: function () {
+      if (this._data) return this._data;
+      try {
+        var d = JSON.parse(localStorage.getItem(this.KEY) || 'null');
+        if (d && d.at) { this._data = d; return d; }
+      } catch (e) {}
+      return null;
+    },
+
+    // 把接口原始返回映射成看板数据（测试可直接调用）
+    apply: function (raw) {
+      if (!raw || !raw.data) return false;
+      var cc = raw.data.classCredit || {};   // 集中培训
+      var zc = raw.data.courseCredit || {};  // 网络自学
+      this._data = {
+        ji: {
+          done: Number(cc.completeCredit) || 0,
+          total: Number(cc.requiredCredit) || 0,
+          rate: Number(cc.rate)
+        },
+        zi: {
+          done: Number(zc.completeCredit) || 0,
+          total: Number(zc.requiredCredit) || 0,
+          rate: Number(zc.rate)
+        },
+        at: Date.now()
+      };
+      try { localStorage.setItem(this.KEY, JSON.stringify(this._data)); } catch (e) {}
+      Bus.emit('credit', this._data);
+      return true;
+    },
+
+    refresh: function () {
+      var self = this;
+      if (this._busy) return Promise.resolve(this._data);
+      this._busy = true;
+      var uid = Net.userId();
+      var year = new Date().getFullYear();
+      try { year = (JSON.parse(localStorage.getItem('userState') || '{}').year) || year; } catch (e) {}
+      return Net.api('/api/v5/edu/credit-v2/get-user-credit-panel',
+        { userId: uid, year: year, isMonth: true, isCreditSource: false })
+        .then(function (j) {
+          self._busy = false;
+          if (!self.apply(j)) Logger.dbg('学时面板返回异常，保留上次数值');
+          return self._data;
+        })
+        .catch(function (e) {
+          self._busy = false;
+          Logger.dbg('学时面板取数失败（保留上次数值）：' + e.message);
+          return self._data;
+        });
+    },
+
+    init: function () {
+      var self = this;
+      this.load();
+      setTimeout(function () { try { self.refresh(); } catch (e) {} }, 3000);
+      if (this._timer) clearInterval(this._timer);
+      this._timer = setInterval(function () { try { self.refresh(); } catch (e) {} }, 600000);   // 10 分钟兜底
     }
   };
 
@@ -2117,6 +2189,7 @@
           return false;
         }
       } catch (e) {}
+      try { Credit.refresh(); } catch (e) {}      // 一门课结束 → 刷新学时看板
       Logger.ok('返回清单并重新加载页面（' + (why || '') + '）');
       this.listAt = Date.now();
       try {
@@ -3434,6 +3507,22 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
 .pbtn.on{background:#1f5fa8;color:#fff;border-color:#2f7ad0}\
 .ps{display:flex;gap:4px}\
 .qstat{color:#8fd0a0;border-color:#26383a}\
+.cred{margin:6px 0 8px;border:1px solid #2a3b47;border-radius:8px;background:#131c22;overflow:hidden}\
+.cred-hd{display:flex;align-items:center;gap:6px;padding:6px 8px;cursor:pointer;user-select:none}\
+.cred-hd b{color:#9fd6ff;font-weight:600}\
+.cred-hd span{color:#9fb6c6;font-size:12px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\
+.cred-hd i{color:#6f8b9c;font-style:normal}\
+.cred-bd{padding:2px 8px 8px}\
+.cred-row{display:flex;align-items:center;gap:6px;font-size:12px;color:#c9d8e3;margin-top:4px}\
+.cred-row span{width:56px;color:#9fb6c6}\
+.cred-row b{flex:1;font-weight:600;color:#e6f1f8}\
+.cred-row em{font-style:normal;color:#8fd0a0}\
+.bar{height:6px;border-radius:3px;background:#22313c;overflow:hidden;margin-top:3px}\
+.bar i{display:block;height:100%;background:#4a90d9;transition:width .4s}\
+.bar i.ok{background:#4ad98b}\
+.bar i.mid{background:#d9b64a}\
+.cred-at{margin-top:6px;font-size:11px;color:#6f8b9c}\
+.cred-at.stale{color:#d9b64a}\
 .firstrun{margin-top:7px;padding:6px 8px;border-radius:6px;background:#2a2416;border:1px solid #4a3d1f;color:#f0c869;font-size:11px;line-height:1.55}\
 .firstrun b{color:#ffd98a}\
 .stat{margin:7px 0 0;padding:6px 8px;background:#101722;border:1px solid #223045;border-radius:6px;color:#9fd0ff;font-size:11px;word-break:break-all}\
@@ -3692,6 +3781,15 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
         '<div class="rw"><span>时间上限(分,0不限)</span><input type="number" min="0" step="10" data-k="maxMinutes"></div>' +
         '<div class="stat" id="stat">待机</div>' +
         '<div class="stat qstat" id="qstat">必修课：未扫描 · 点「开始学习」后自动识别</div>' +
+        '<div class="cred" id="cred">' +
+        '<div class="cred-hd" id="credHd"><b>学时</b><span id="credBrief">集中培训 — · 网络自学 —</span><i id="credArrow">▸</i></div>' +
+        '<div class="cred-bd" id="credBd" style="display:none">' +
+        '<div class="cred-row"><span>集中培训</span><b id="credJiNum">—</b><em id="credJiRate">—</em></div>' +
+        '<div class="bar"><i id="credJiBar" style="width:0%"></i></div>' +
+        '<div class="cred-row"><span>网络自学</span><b id="credZiNum">—</b><em id="credZiRate">—</em></div>' +
+        '<div class="bar"><i id="credZiBar" style="width:0%"></i></div>' +
+        '<div class="cred-at" id="credAt"></div>' +
+        '</div></div>' +
         '<div class="firstrun" id="firstrun">用法：停在「必修课」清单页 → 点「开始学习」，之后全自动（自动扫清单、自动开课、自动切章节）</div>' +
         '<div class="btns"><button id="btnHost" class="pri" title="锁定当前页为学习区并开始自动学习">开始学习</button>' +
         '<button id="btnStop">暂停</button>' +
@@ -3905,6 +4003,54 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
         host.style.right = 'auto';
       });
       window.addEventListener('mouseup', function () { drag = null; });
+
+      // ---- 学时看板 ----
+      var credOpen = false;
+      try { credOpen = localStorage.getItem('lxq_credit_open_v1') === '1'; } catch (e) {}
+      var credBd = q('#credBd'), credArrow = q('#credArrow');
+      var applyOpen = function (open) {
+        credOpen = open;
+        if (credBd) credBd.style.display = open ? 'block' : 'none';
+        if (credArrow) credArrow.textContent = open ? '▾' : '▸';
+        try { localStorage.setItem('lxq_credit_open_v1', open ? '1' : '0'); } catch (e) {}
+      };
+      applyOpen(credOpen);
+      q('#credHd').addEventListener('click', function () { applyOpen(!credOpen); });
+
+      var renderCredit = function (d) {
+        d = d || Credit.load();
+        var fmt1 = function (n) { return (Math.round(Number(n) * 10) / 10).toFixed(1); };
+        if (!d) {
+          if (q('#credBrief')) q('#credBrief').textContent = '集中培训 — · 网络自学 —';
+          return;
+        }
+        var ji = d.ji || {}, zi = d.zi || {};
+        var jr = isFinite(ji.rate) ? ji.rate : (ji.total ? ji.done / ji.total * 100 : 0);
+        var zr = isFinite(zi.rate) ? zi.rate : (zi.total ? zi.done / zi.total * 100 : 0);
+        if (q('#credBrief')) q('#credBrief').textContent =
+          '集中培训 ' + jr.toFixed(1) + '% · 网络自学 ' + zr.toFixed(1) + '%';
+        if (q('#credJiNum')) q('#credJiNum').textContent = fmt1(ji.done) + ' / ' + fmt1(ji.total) + ' 学时';
+        if (q('#credZiNum')) q('#credZiNum').textContent = fmt1(zi.done) + ' / ' + fmt1(zi.total) + ' 学时';
+        if (q('#credJiRate')) q('#credJiRate').textContent = jr.toFixed(2) + '%';
+        if (q('#credZiRate')) q('#credZiRate').textContent = zr.toFixed(2) + '%';
+        var setBar = function (el, pct) {
+          if (!el) return;
+          el.style.width = Math.max(0, Math.min(100, pct)) + '%';
+          el.className = pct >= 99.5 ? 'ok' : (pct >= 70 ? '' : 'mid');
+        };
+        setBar(q('#credJiBar'), jr);
+        setBar(q('#credZiBar'), zr);
+        if (q('#credAt')) {
+          var mins = Math.round((Date.now() - (d.at || 0)) / 60000);
+          var t = new Date(d.at || Date.now());
+          q('#credAt').textContent = '更新于 ' +
+            ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2) +
+            (mins >= 10 ? '（' + mins + ' 分钟前，取数可能失败）' : '');
+          q('#credAt').className = 'cred-at' + (mins >= 10 ? ' stale' : '');
+        }
+      };
+      Bus.on('credit', renderCredit);
+      renderCredit(Credit.load());
 
       Bus.on('log', function (e) { self.renderLog(); });
       Bus.on('status', function (s) { self.renderStat(s); });
@@ -4454,6 +4600,9 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
       }
     } catch (e) {}
 
+    // 学时看板：启动后取一次，之后每 10 分钟兜底
+    try { Credit.init(); } catch (e) {}
+
     // 精品课程页：自动拉取学分面板与课程列表
     if (/\/course/i.test(location.pathname) || Queue.stage === 'self') {
       setTimeout(function () { try { SelfStudy.sync(true); } catch (e) {} }, 2500);
@@ -4584,6 +4733,7 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
       apiDump: function () { return Net.saveCaptures(); },
       apiUrls: function () { return (Net.urls || []).slice(); },
       apiList: ApiList,
+      credit: Credit,
       safeReload: SafeReload,
       storming: isStorming,
       selfSync: function () {
