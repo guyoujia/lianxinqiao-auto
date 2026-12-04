@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.20.0
+// @version      1.20.1
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.20.0';
+  PAGE.__LXQ_HOOK__ = '1.20.1';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.20.0 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.20.1 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.20.0';
+  var VERSION = '1.20.1';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -2000,7 +2000,7 @@
         var hist = [];
         try { hist = JSON.parse(sessionStorage.getItem('lxq_nav_hist_v1') || '[]') || []; } catch (e) { hist = []; }
         hist = hist.filter(function (t) { return nowN - t < 60000; });
-        if (hist.length >= 4) {
+        if (hist.length >= 8) {
           sessionStorage.setItem('lxq_nav_hold_v1', String(nowN + 5 * 60000));
           Logger.err('60 秒内跳转已达 ' + hist.length + ' 次 → 判定为跳转循环，暂停自动跳转 5 分钟');
           Status.set('跳转熔断中（疑似循环）');
@@ -2042,8 +2042,19 @@
 
     open: function (item) {
       if (!item) return false;
-      item.attempts = (item.attempts || 0) + 1;
       var sto = this.load() || {};
+      sto.items = sto.items || [];
+      var hit = null;
+      for (var oi = 0; oi < sto.items.length; oi++) {
+        if (sto.items[oi].key === item.key) { hit = sto.items[oi]; break; }
+      }
+      if (hit) {
+        hit.attempts = (hit.attempts || 0) + 1;
+        item.attempts = hit.attempts;
+      } else {
+        item.attempts = (item.attempts || 0) + 1;
+        sto.items.push(item);
+      }
       sto.currentKey = item.key;
       this.state = sto;
       this.save();
