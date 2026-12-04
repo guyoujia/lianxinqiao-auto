@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.19.13
+// @version      1.19.14
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.19.13';
+  PAGE.__LXQ_HOOK__ = '1.19.14';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.19.13 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.19.14 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.19.13';
+  var VERSION = '1.19.14';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -2751,7 +2751,18 @@
 
             // 播放器/换章/切清晰度都会把倍速重置成 1x —— 一律静默纠回。
             // 只有平台明确弹窗警告时才降速（见弹窗拦截处），这里绝不投降。
-            if (now - (self._lastFix || 0) < 300) return;   // 300ms 节流，防止自激
+            // 300ms 节流防自激；但窗口内的写入不能丢，安排一次延后校正，保证最终是目标倍速
+            if (now - (self._lastFix || 0) < 300) {
+              var el = this;
+              if (!el.__lxqFixTimer) {
+                el.__lxqFixTimer = setTimeout(function () {
+                  el.__lxqFixTimer = null;
+                  try { d.set.call(el, self.want); } catch (e) {}
+                  self._lastFix = Date.now();
+                }, 320);
+              }
+              return;
+            }
             self._lastFix = now;
             try { d.set.call(this, self.want); } catch (e) {}
           }

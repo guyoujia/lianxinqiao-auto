@@ -42,25 +42,15 @@ ok('初始化回写被静默纠回（不投降）',
   Math.abs(v.playbackRate - 3) < 0.05 && w.__LXQ__.config().lockRate === true,
   'rate=' + v.playbackRate + ' lockRate=' + w.__LXQ__.config().lockRate);
 
-// ---------- 2. 真正播放中反复被改回 → 3 次之后才投降 ----------
-// 模拟“已经在正常播放”（本节位置 > 20 秒、已有缓冲数据）
+// ---------- 2. 播放中反复被改回 → 一律纠回，不投降（用户要求始终 2x/3x） ----------
 Object.defineProperty(v, 'currentTime', { get: () => 120, configurable: true });
 Object.defineProperty(v, 'readyState', { get: () => 4, configurable: true });
-await wait(12500);                 // 越过 12 秒初始化宽限期
-v.playbackRate = 1;  await wait(60);          // 第 1 次
-v.playbackRate = 1;  await wait(60);          // 第 2 次
-await wait(60);
-ok('前两次仍坚持 2x/3x（不轻易投降）', w.__LXQ__.config().lockRate === true,
-  'lockRate=' + w.__LXQ__.config().lockRate);
-v.playbackRate = 1;  await wait(120);         // 第 3 次 → 投降
-ok('连续三次被改回才投降', Math.abs(v.playbackRate - 1) < 0.05, 'rate=' + v.playbackRate);
-ok('倍速锁自动关闭', w.__LXQ__.config().lockRate === false, 'lockRate=' + w.__LXQ__.config().lockRate);
-ok('配置倍速降为 1', Number(w.__LXQ__.config().rate) === 1, 'rate=' + w.__LXQ__.config().rate);
-
-// 投降后不再有任何“拉锯”：连续写 1x 也不会被改回 3x
-for (let i = 0; i < 5; i++) { v.playbackRate = 1; await wait(20); }
-await wait(100);
-ok('投降后不再拉锯（无额外弹窗诱因）', Math.abs(v.playbackRate - 1) < 0.05, 'rate=' + v.playbackRate);
+await wait(200);
+for (let i = 0; i < 6; i++) { v.playbackRate = 1; await wait(350); }
+await wait(300);
+ok('写回 6 次仍保持 3x（不投降）', Math.abs(v.playbackRate - 3) < 0.05, 'rate=' + v.playbackRate);
+ok('倍速锁保持开启', w.__LXQ__.config().lockRate === true, 'lockRate=' + w.__LXQ__.config().lockRate);
+ok('配置倍速仍为 3', Number(w.__LXQ__.config().rate) === 3, 'rate=' + w.__LXQ__.config().rate);
 
 // 没有冷却：用户想再试，手动设倍速立刻生效
 w.__LXQ__.set({ rate: 3, lockRate: true });
