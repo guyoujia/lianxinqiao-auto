@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.19.11
+// @version      1.19.12
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.19.11';
+  PAGE.__LXQ_HOOK__ = '1.19.12';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.19.11 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.19.12 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.19.11';
+  var VERSION = '1.19.12';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -1916,6 +1916,28 @@
 
     /* ---------------- 打开课程 ---------------- */
     navigate: function (url) {
+      // 跳转闸：60 秒内最多 4 次页面跳转；超限则停 5 分钟
+      // （刷新闸只管 reload，页面跳转同样是“循环”的来源）
+      try {
+        var nowN = Date.now();
+        if (Number(sessionStorage.getItem('lxq_nav_hold_v1') || 0) > nowN) {
+          Logger.warn('跳转已熔断，暂停自动跳转中（剩余 ' +
+            Math.ceil((Number(sessionStorage.getItem('lxq_nav_hold_v1')) - nowN) / 60000) + ' 分钟）');
+          return;
+        }
+        var hist = [];
+        try { hist = JSON.parse(sessionStorage.getItem('lxq_nav_hist_v1') || '[]') || []; } catch (e) { hist = []; }
+        hist = hist.filter(function (t) { return nowN - t < 60000; });
+        if (hist.length >= 4) {
+          sessionStorage.setItem('lxq_nav_hold_v1', String(nowN + 5 * 60000));
+          Logger.err('60 秒内跳转已达 ' + hist.length + ' 次 → 判定为跳转循环，暂停自动跳转 5 分钟');
+          Status.set('跳转熔断中（疑似循环）');
+          return;
+        }
+        hist.push(nowN);
+        sessionStorage.setItem('lxq_nav_hist_v1', JSON.stringify(hist));
+      } catch (e) {}
+
       this.navAt = Date.now();
       if (this.hook) { this.hook(url); return; }
       try { location.href = url; } catch (e) { Logger.err('跳转失败：' + e.message); }
