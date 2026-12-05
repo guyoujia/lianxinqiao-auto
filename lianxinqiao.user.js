@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.20.1
+// @version      1.20.2
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.20.1';
+  PAGE.__LXQ_HOOK__ = '1.20.2';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.20.1 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.20.2 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.20.1';
+  var VERSION = '1.20.2';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -2973,7 +2973,14 @@
 
       // 自动播放
       if (v.paused && Config.get('autoplay')) {
+        this.pauseTicks = (this.pauseTicks || 0) + 1;
+        if (this.pauseTicks >= 5) {
+          this.pauseTicks = 0;
+          Logger.warn('检测到持续暂停，强制恢复播放（关闭 DevTools/窗口遮挡后常见）');
+        }
         this.tryPlay(v);
+      } else {
+        this.pauseTicks = 0;
       }
 
       // 卡死检测
@@ -3192,11 +3199,32 @@
         self.recover(v);
       });
       v.addEventListener('pause', function () {
-        setTimeout(function () {
-          if (!Config.get('enabled') || !Config.get('autoplay')) return;
-          if (v.paused && !v.ended) self.tryPlay(v);
-        }, 1200);
+        // 关闭 DevTools / 窗口被遮挡 / 最小化 时，站点播放器常会主动暂停；
+        // 分三次尝试恢复，避免一次没抢过它
+        [1200, 3500, 7000].forEach(function (ms) {
+          setTimeout(function () {
+            if (!Config.get('enabled') || !Config.get('autoplay')) return;
+            if (v.paused && !v.ended) self.tryPlay(v);
+          }, ms);
+        });
       });
+
+      // 可见性变化（真实事件仍会派发）：立刻尝试续播
+      try {
+        document.addEventListener('visibilitychange', function () {
+          if (!Config.get('enabled') || !Config.get('autoplay')) return;
+          [0, 800, 2500].forEach(function (ms) {
+            setTimeout(function () {
+              if (v.paused && !v.ended) self.tryPlay(v);
+              try { RateLock.apply(v, Config.get('rate')); } catch (e) {}
+            }, ms);
+          });
+        });
+        window.addEventListener('blur', function () {
+          if (!Config.get('enabled') || !Config.get('autoplay')) return;
+          setTimeout(function () { if (v.paused && !v.ended) self.tryPlay(v); }, 1000);
+        });
+      } catch (e) {}
 
       // 关键：窗口在后台/锁屏时 setInterval 会被降频到每分钟一次，
       // 而 timeupdate 由播放器自己驱动，不受定时器降频影响
