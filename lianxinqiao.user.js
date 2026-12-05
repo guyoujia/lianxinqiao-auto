@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.20.2
+// @version      1.21.0
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.20.2';
+  PAGE.__LXQ_HOOK__ = '1.21.0';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.20.2 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.21.0 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.20.2';
+  var VERSION = '1.21.0';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -1977,7 +1977,7 @@
       for (var i = 0; i < st.items.length; i++) {
         var it = st.items[i];
         if (it.completed || it.skipped) continue;
-        if ((it.attempts || 0) >= 5) {
+        if ((it.attempts || 0) >= 5 && canMarkFailed(it)) {
           if (!it.skipped) { it.skipped = true; Logger.warn('「' + it.title + '」重试 5 次仍未完成，跳过'); }
           continue;
         }
@@ -2470,7 +2470,7 @@
               for (var ei = 0; ei < stE.items.length; ei++) {
                 if (stE.items[ei].key !== ckE) continue;
                 stE.items[ei].attempts = (stE.items[ei].attempts || 0) + 1;
-                if (stE.items[ei].attempts >= 2 && !isStorming()) {
+                if (canMarkFailed(stE.items[ei])) {
                   stE.items[ei].skipped = true;
                   Logger.warn('「' + stE.items[ei].title.slice(0, 16) + '」视频资源不可用，已跳过');
                 }
@@ -2550,7 +2550,7 @@
               for (var ci = 0; ci < st.items.length; ci++) {
                 if (st.items[ci].key !== ck) continue;
                 st.items[ci].attempts = (st.items[ci].attempts || 0) + 1;
-                if (st.items[ci].attempts >= 2 && !isStorming()) {
+                if (canMarkFailed(st.items[ci])) {
                   st.items[ci].skipped = true;
                   Logger.warn('「' + st.items[ci].title.slice(0, 16) + '」两次都无法播放，已跳过');
                 }
@@ -2608,6 +2608,21 @@
           this.markSelfDone();
           return;
         }
+        // 清单跑完但学时没到：把之前跳过的全部放出来重试一轮（只重试一次）
+        try {
+          var stR2 = this.load() || {};
+          var sk = (stR2.items || []).filter(function (i) { return i.skipped && !i.completed; });
+          if (sk.length && !this._retriedSkipped) {
+            sk.forEach(function (i) { i.skipped = false; i.attempts = 0; });
+            this._retriedSkipped = true;
+            this.state = stR2;
+            this.save();
+            Logger.ok('学时未达标 → 放回 ' + sk.length + ' 门此前跳过的课程，重试一轮');
+            this.builtAt = 0;
+            return;
+          }
+        } catch (e) {}
+
         if (!SelfStudy.nextCategory()) {
           Logger.warn('精品课程各分类都已学完，但学时未达 ' + SelfStudy.target() + '，请人工确认');
           return;
@@ -3001,7 +3016,7 @@
                 for (var ri = 0; ri < stR.items.length; ri++) {
                   if (stR.items[ri].key !== ckR) continue;
                   stR.items[ri].attempts = (stR.items[ri].attempts || 0) + 1;
-                  if (stR.items[ri].attempts >= 2 && !isStorming()) {
+                  if (canMarkFailed(stR.items[ri])) {
                     stR.items[ri].skipped = true;
                     Logger.warn('「' + stR.items[ri].title.slice(0, 16) + '」反复卡死，已跳过');
                   }
@@ -4460,6 +4475,18 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
       return d;
     }
   };
+
+  // 判定“这门课真的打不开”的先决条件：
+  // 环境必须稳定（没在熔断、本页不是刚加载的、失败次数足够），
+  // 否则环境抖动会把正常课程批量误标成跳过。
+  function canMarkFailed(item) {
+    try {
+      if (isStorming()) return false;
+      if (Number(sessionStorage.getItem('lxq_fail_cool_v1') || 0) > Date.now()) return false;
+      var st = (typeof Queue !== 'undefined' && Queue.load) ? Queue.load() : null;
+      return !!item && (item.attempts || 0) >= 3;
+    } catch (e) { return false; }
+  }
 
   // 熔断状态按截止时间动态判定，过期即自动解除（不再用启动时的快照）
   function isStorming() {
