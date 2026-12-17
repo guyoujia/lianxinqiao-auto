@@ -23,7 +23,8 @@ fi
 echo "=== 推送 GitHub ==="
 if [ -n "$TOKEN" ]; then
   git remote set-url origin "https://guyoujia:${TOKEN}@github.com/guyoujia/lianxinqiao-auto.git"
-  git push -q origin main && echo "已推送：https://github.com/guyoujia/lianxinqiao-auto"
+  # -c credential.helper= ：Windows Git 自带 credential-helper-selector 会弹窗卡住；URL 里已带 token
+  git -c credential.helper= push -q origin main && echo "已推送：https://github.com/guyoujia/lianxinqiao-auto"
   git remote set-url origin "https://github.com/guyoujia/lianxinqiao-auto.git"
 else
   echo "未找到 token（~/.lxq-github-token），跳过推送"

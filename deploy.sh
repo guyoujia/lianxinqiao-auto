@@ -30,15 +30,25 @@ fi
 DEST="$BASE/lianxinqiao-auto-v$VERSION"
 mkdir -p "$DEST"
 
-rsync -a --delete \
-  --exclude 'node_modules/' \
-  --exclude '.git/' \
-  --exclude '*.log' \
-  --exclude '.DS_Store' \
-  --exclude 'profile/' \
-  --exclude 'shots/' \
-  --exclude 'package-lock.json' \
-  "$SRC"/ "$DEST"/
+if command -v rsync >/dev/null 2>&1; then
+  rsync -a --delete \
+    --exclude 'node_modules/' \
+    --exclude '.git/' \
+    --exclude '*.log' \
+    --exclude '.DS_Store' \
+    --exclude 'profile/' \
+    --exclude 'shots/' \
+    --exclude 'package-lock.json' \
+    --exclude 'pnpm-lock.yaml' \
+    "$SRC"/ "$DEST"/
+else
+  # Windows 的 Git Bash 没有 rsync：清空目标后整包复制，再删掉不该进发布包的内容
+  rm -rf "$DEST"
+  mkdir -p "$DEST"
+  cp -a "$SRC"/. "$DEST"/
+  rm -rf "$DEST/node_modules" "$DEST/.git" "$DEST/profile" "$DEST/shots"
+  find "$DEST" -type f \( -name '*.log' -o -name '.DS_Store' -o -name 'package-lock.json' -o -name 'pnpm-lock.yaml' \) -delete
+fi
 
 echo "已发布 v$VERSION → $DEST"
 
