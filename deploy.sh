@@ -4,11 +4,20 @@
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
-BASE="/Users/tianwen/Library/CloudStorage/飞牛同步-同步/办公常用工具"
+# 同步目录：macOS 的飞牛同步路径；Windows 的飞牛同步映射在 X:\同步
+# 可用 LXQ_SYNC_BASE 显式指定别的目录
+if [ -z "${LXQ_SYNC_BASE:-}" ]; then
+  if [ -d "/Users/tianwen/Library/CloudStorage/飞牛同步-同步/办公常用工具" ]; then
+    LXQ_SYNC_BASE="/Users/tianwen/Library/CloudStorage/飞牛同步-同步/办公常用工具"
+  elif [ -d "/x/同步/办公常用工具" ]; then
+    LXQ_SYNC_BASE="/x/同步/办公常用工具"
+  fi
+fi
+BASE="${LXQ_SYNC_BASE:-/Users/tianwen/Library/CloudStorage/飞牛同步-同步/办公常用工具}"
 RESCUE_ROOT="$BASE/日志"
 
 if [ ! -d "$BASE" ]; then
-  echo "同步目录不存在：$BASE" >&2
+  echo "同步目录不存在：$BASE（可用 LXQ_SYNC_BASE 指定）" >&2
   exit 1
 fi
 
