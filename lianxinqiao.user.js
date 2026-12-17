@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.21.1
+// @version      1.22.0
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.21.1';
+  PAGE.__LXQ_HOOK__ = '1.22.0';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.21.1 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.22.0 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.21.1';
+  var VERSION = '1.22.0';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -209,7 +209,8 @@
     autoPickSingle: false,
     stallTimeout: 20,
     maxMinutes: 0,
-    showPanel: true
+    showPanel: true,
+    partyMode: false     // 党员专题学习模式：默认关闭，点面板「党员专题学习」才打开
   };
 
   /* 单实例守卫：
@@ -3594,6 +3595,8 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
 .btns button{all:unset;cursor:pointer;flex:1 1 auto;text-align:center;padding:4px 6px;border-radius:5px;background:#22304a;color:#cfe0f5;font-size:11px;border:1px solid #2b3c58}\
 .btns button:hover{background:#2c3f60;color:#fff}\
 .btns button.pri{background:#1f5fa8;border-color:#2f7ad0;color:#fff}\
+.btns button.party{background:#4d2f27;border-color:#714838;color:#ffd8bd}\
+.btns button.party.on{background:#8b4a2c;border-color:#c27a48;color:#fff}\
 .log{margin-top:7px;height:104px;overflow:auto;background:#0d131c;border:1px solid #1f2a3a;border-radius:6px;padding:4px 6px;font:11px/1.5 ui-monospace,Menlo,Consolas,monospace}\
 .log div{white-space:pre-wrap;word-break:break-all;color:#93a7c0}\
 .log .ok{color:#6fd38b}.log .warn{color:#f0b955}.log .err{color:#ff7b7b}.log .dbg{color:#61748c}\
@@ -3859,6 +3862,7 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
         '<button id="btnStop">暂停</button>' +
         '<button id="btnStage">切换→选修</button>' +
         '<button id="btnSelf">学习自学课程</button>' +
+        '<button id="btnParty" class="party" title="党员专题学习（默认关闭）：自动去专题培训列表找「全区党员专题线上培训」并开始学习">党员专题学习</button>' +
         '<button id="btnResetQ">重置队列</button>' +
         '<button id="btnRefresh">刷新并解锁</button>' +
         '<button id="btnDump" class="ghost">导出诊断</button></div>' +
@@ -3984,6 +3988,10 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
         Queue.enterStage('self');            // 内部会跳转到 /course
         Config.patch({ enabled: true });
         setTimeout(function () { try { Queue.resumeOnList(1); } catch (e) {} }, 2000);
+      });
+
+      q('#btnParty').addEventListener('click', function () {
+        try { Party.click(); } catch (e) { Logger.warn('党员专题学习启动失败：' + e.message); }
       });
 
       q('#btnStage').addEventListener('click', function () {
@@ -4153,6 +4161,11 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
         var stageBtn = this.root.querySelector('#btnStage');
         if (stageBtn) stageBtn.textContent = (Queue.stage === 'req') ? '切换→选修'
           : (Queue.stage === 'opt' ? '切换→精品课程' : '切换→必修');
+        var partyBtn = this.root.querySelector('#btnParty');
+        if (partyBtn) {
+          partyBtn.textContent = cfg.partyMode ? '党员专题学习 · 已开' : '党员专题学习';
+          partyBtn.className = 'party' + (cfg.partyMode ? ' on' : '');
+        }
         // 被另一个标签页占用时：置灰「开始学习」
         var occ = false;
         try { occ = SingleTab.occupied(); } catch (e) {}
@@ -4505,6 +4518,200 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
   }
 
   var bootedFlag = false;
+  /* ------------------------------------------------------------------ *
+   * 党员专题学习（opt-in：默认关闭，点面板「党员专题学习」按钮才触发）
+   * 流程：专题培训列表 /special → 找「全区党员专题线上培训」→ /special/<id>
+   *       → 读该班学时信息 → 自动锁定学习区并开始学习
+   * 找不到：提示用户自己打开党员专题页面，再点按钮（若本页已是党员专题则直接开始）
+   * ------------------------------------------------------------------ */
+  var Party = {
+    NAME: '全区党员专题线上培训',
+    FLOW_KEY: 'lxq_party_flow_v1',
+    TTL: 30 * 60 * 1000,
+    _busy: false,
+
+    flow: function () {
+      try {
+        var f = JSON.parse(sessionStorage.getItem(this.FLOW_KEY) || 'null');
+        if (!f || !f.t || Date.now() - f.t > this.TTL) return null;
+        return f;
+      } catch (e) { return null; }
+    },
+    setFlow: function (f) { try { sessionStorage.setItem(this.FLOW_KEY, JSON.stringify(f)); } catch (e) {} },
+    clearFlow: function () { try { sessionStorage.removeItem(this.FLOW_KEY); } catch (e) {} },
+
+    // 「全区党员专题线上培训」匹配：排除「全区基层党组织书记专题线上培训」那张
+    matchName: function (name) {
+      var t = String(name || '').replace(/\s+/g, '');
+      if (!t || t.indexOf('书记') >= 0) return false;
+      if (t === this.NAME) return true;
+      return t.indexOf('党员') >= 0 && t.indexOf('专题') >= 0 && t.indexOf('培训') >= 0;
+    },
+
+    // 当前 URL 所属专题班 id：/special/<id>，或 /detail/<course>?classId=<id>
+    urlClassId: function () {
+      var m = location.pathname.match(/^\/special\/([^\/?#]+)/);
+      if (m) return m[1];
+      try { return new URLSearchParams(location.search).get('classId') || ''; } catch (e) { return ''; }
+    },
+
+    detail: function (classId) {
+      return Net.api('/api/v5/edu/classes-v2/get-online-class-detail', { classId: classId }).then(function (j) {
+        return (j && j.data) || null;
+      });
+    },
+
+    classList: function () {
+      return Net.api('/api/v5/edu/offline-classes/get-class-list', { page: 1, limit: 100, classType: 'online' }).then(function (j) {
+        var d = j && j.data;
+        if (Array.isArray(d)) return d;
+        if (d && Array.isArray(d.rows)) return d.rows;
+        if (d && Array.isArray(d.list)) return d.list;
+        if (d && Array.isArray(d.records)) return d.records;
+        return [];
+      });
+    },
+
+    statsOf: function (data) {
+      var arr = [];
+      (data.courseList || []).forEach(function (u) { (u.courseArr || []).forEach(function (c) { arr.push(c); }); });
+      var out = { name: data.name || this.NAME, total: arr.length, reqTotal: 0, reqDone: 0, reqCredit: 0, reqCreditDone: 0,
+        progress: Number(data.myClassProgress) || 0, completeCredit: Number(data.completeCourseCredit) || 0,
+        requiredCredit: Number(data.requiredCredit) || 0, totalCredit: Number(data.totalCredit) || 0 };
+      arr.forEach(function (c) {
+        if (!c.isRequired) return;
+        out.reqTotal++;
+        var cr = Number(c.credit) || 0;
+        out.reqCredit += cr;
+        var pct = c.myCourseProgress == null ? 0 : Number(c.myCourseProgress) || 0;
+        if (pct >= 99.5) { out.reqDone++; out.reqCreditDone += cr; }
+      });
+      return out;
+    },
+
+    // 已经在党员专题页面：确认班名 → 记学时 → 锁定学习区 + 开始学习
+    begin: function (id, data) {
+      var s = this.statsOf(data);
+      this.clearFlow();
+      try { localStorage.setItem('lxq_party_class_v1', id); } catch (e) {}
+      Logger.ok('党员专题学习：' + s.name + ' · 必修 ' + s.reqTotal + ' 门 / ' + s.reqCredit + ' 学时' +
+        ' · 已完成 ' + s.reqDone + ' 门 / ' + s.reqCreditDone + ' 学时 · 总进度 ' + s.progress + '%');
+      if (s.reqDone >= s.reqTotal && s.reqTotal > 0) Logger.info('党员专题学习：必修课已全部完成');
+      Queue.stage = 'req';
+      Queue.optTried = false;
+      Queue.selfTried = false;
+      Queue.selfDone = false;
+      Queue.clearAllDone();
+      try {
+        var st = Queue.load() || {};
+        st.stage = 'req';
+        Queue.state = st;
+        Queue.save();
+      } catch (e) {}
+      Queue.setArea();
+      Config.patch({ enabled: true });
+      Logger.ok('党员专题学习：已自动开始学习');
+      Engine.kick();
+      return s;
+    },
+
+    verifyAndBegin: function (id, fromClick) {
+      var self = this;
+      if (this._busy) { Logger.info('党员专题学习：正在处理中，请稍候…'); return; }
+      this._busy = true;
+      this.detail(id).then(function (data) {
+        self._busy = false;
+        if (!data || !self.matchName(data.name)) {
+          if (fromClick) {
+            Logger.warn('党员专题学习：当前不是党员专题页面，去「专题培训」列表里查找…');
+            self.startFind();
+          } else {
+            self.clearFlow();
+            Logger.warn('党员专题学习：当前页面不是党员专题学习页面');
+          }
+          return;
+        }
+        // 在课程播放页（/detail/...?classId=...）点的按钮：先回专题班清单页，
+        // 否则把当前 detail URL 记成 learning area（listUrl）会失去清单地址。
+        if (!/^\/special\/[^\/?#]+/.test(location.pathname)) {
+          self.setFlow({ step: 'enter', id: id, t: Date.now() });
+          Logger.info('党员专题学习：正在进入「' + (data.name || self.NAME) + '」专题页面…');
+          Queue.navigate(location.origin + '/special/' + id);
+          return;
+        }
+        self.begin(id, data);
+      }, function (err) {
+        self._busy = false;
+        self.clearFlow();
+        Logger.warn('党员专题学习：读取学时信息失败（' + ((err && err.message) || err) + '），请刷新后再点「党员专题学习」');
+        Status.set('党员专题信息读取失败，请刷新后再点「党员专题学习」');
+      });
+    },
+
+    doFind: function () {
+      var self = this;
+      if (this._busy) return;
+      this._busy = true;
+      Logger.info('党员专题学习：正在「专题培训」列表中查找「' + this.NAME + '」…');
+      this.classList().then(function (arr) {
+        self._busy = false;
+        var cand = null;
+        for (var i = 0; i < arr.length; i++) {
+          var x = arr[i] || {};
+          if (!self.matchName(x.name)) continue;
+          if (Number(x.classStatus) === 2) continue;          // 已结束的旧班不要
+          cand = x;
+          if (String(x.name || '').replace(/\s+/g, '') === self.NAME) break;
+        }
+        if (!cand) {
+          self.clearFlow();
+          Logger.warn('党员专题学习：未找到「' + self.NAME + '」板块。请你在「专题培训」页面里自己打开党员专题学习，然后点面板上的「党员专题学习」按钮。');
+          Status.set('未找到党员专题学习板块：请手动打开后，再点「党员专题学习」');
+          return;
+        }
+        self.setFlow({ step: 'enter', id: cand.id, t: Date.now() });
+        Logger.ok('党员专题学习：找到「' + (cand.name || self.NAME) + '」，正在进入…');
+        Queue.navigate(location.origin + '/special/' + cand.id);
+      }, function (err) {
+        self._busy = false;
+        self.clearFlow();
+        Logger.warn('党员专题学习：读取专题列表失败（' + ((err && err.message) || err) + '），请稍后再点一次');
+        Status.set('党员专题列表读取失败，请再点「党员专题学习」');
+      });
+    },
+
+    startFind: function () {
+      this.setFlow({ step: 'find', t: Date.now() });
+      if (/^\/special\/?$/.test(location.pathname)) this.doFind();
+      else Queue.navigate(location.origin + '/special');
+    },
+
+    // 面板「党员专题学习」按钮 → 打开模式并开始查
+    click: function () {
+      Config.patch({ partyMode: true });
+      Logger.ok('党员专题学习：模式已打开，开始查找「' + this.NAME + '」');
+      if (this._busy) { Logger.info('党员专题学习：正在处理中，请稍候…'); return; }
+      var id = this.urlClassId();
+      if (id) { this.verifyAndBegin(id, true); return; }
+      this.startFind();
+    },
+
+    // 页面加载后接着上一次点击的流程（只有点过按钮才会留下 flow）
+    resume: function () {
+      if (!Config.get('partyMode')) return;
+      var f = this.flow();
+      if (!f) return;
+      if (f.step === 'find') {
+        if (/^\/special\/?$/.test(location.pathname)) this.doFind();
+        return;
+      }
+      if (f.step === 'enter' && f.id) {
+        var id = this.urlClassId();
+        if (id && id === f.id) this.verifyAndBegin(f.id, false);
+      }
+    }
+  };
+
   function boot() {
     if (bootedFlag) return;
     bootedFlag = true;
@@ -4678,6 +4885,9 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
     // 学时看板：启动后取一次，之后每 10 分钟兜底
     try { Credit.init(); } catch (e) {}
 
+    // 党员专题学习：点过「党员专题学习」后，页面加载/跳转回来继续查找或开始
+    try { Party.resume(); } catch (e) {}
+
     // 精品课程页：自动拉取学分面板与课程列表
     if (/\/course/i.test(location.pathname) || Queue.stage === 'self') {
       setTimeout(function () { try { SelfStudy.sync(true); } catch (e) {} }, 2500);
@@ -4809,6 +5019,7 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
       apiUrls: function () { return (Net.urls || []).slice(); },
       apiList: ApiList,
       credit: Credit,
+      party: Party,
       safeReload: SafeReload,
       storming: isStorming,
       selfSync: function () {
