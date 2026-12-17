@@ -1,4 +1,4 @@
-// v1.23.0：党员专题学习进度在看板里的显示 / 刷新 / 非党员账号不显示
+// v1.23.1：党员专题学习进度在看板里的显示 / 刷新 / 非党员账号不显示
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

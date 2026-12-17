@@ -94,7 +94,7 @@ const listWithParty = { code: 200, data: [
   w.eval(CODE);
   await wait(1400);
   const L = w.__LXQ__;
-  ok('A1 v1.23.0 已加载', L && L.version === '1.23.0', L && L.version);
+  ok('A1 v1.23.1 已加载', L && L.version === '1.23.1', L && L.version);
   ok('A2 默认 partyMode 关闭', L.config().partyMode === false, String(L.config().partyMode));
   const sr = w.document.getElementById('lxq-panel-host').shadowRoot;
   const btn = sr.querySelector('#btnParty');

@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.23.0
+// @version      1.23.1
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.23.0';
+  PAGE.__LXQ_HOOK__ = '1.23.1';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.23.0 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.23.1 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.23.0';
+  var VERSION = '1.23.1';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -3576,7 +3576,7 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
 .cred{margin:6px 0 8px;border:1px solid #2a3b47;border-radius:8px;background:#131c22;overflow:hidden}\
 .cred-hd{display:flex;align-items:center;gap:6px;padding:6px 8px;cursor:pointer;user-select:none}\
 .cred-hd b{color:#9fd6ff;font-weight:600}\
-.cred-hd span{color:#9fb6c6;font-size:12px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\
+.cred-hd span{color:#9fb6c6;font-size:12px;flex:1;white-space:normal;line-height:1.35;overflow:visible;text-overflow:clip}\
 .cred-hd i{color:#6f8b9c;font-style:normal}\
 .cred-bd{padding:2px 8px 8px}\
 .cred-row{display:flex;align-items:center;gap:6px;font-size:12px;color:#c9d8e3;margin-top:4px}\
