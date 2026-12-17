@@ -1,4 +1,4 @@
-// v1.22.0：党员专题学习按钮（默认关闭，点了才走流程）
+// v1.23.0：党员专题学习按钮（默认关闭，点了才走流程）
 //  - 非专题页点击 → 打开 partyMode → 跳 /special 查找
 //  - /special：接口列表里找到在报名的「全区党员专题线上培训」→ 进 /special/<id>
 //  - /special/<id>：读学时信息 → 锁定学习区 → 自动开始学习
@@ -94,7 +94,7 @@ const listWithParty = { code: 200, data: [
   w.eval(CODE);
   await wait(1400);
   const L = w.__LXQ__;
-  ok('A1 v1.22.0 已加载', L && L.version === '1.22.0', L && L.version);
+  ok('A1 v1.23.0 已加载', L && L.version === '1.23.0', L && L.version);
   ok('A2 默认 partyMode 关闭', L.config().partyMode === false, String(L.config().partyMode));
   const sr = w.document.getElementById('lxq-panel-host').shadowRoot;
   const btn = sr.querySelector('#btnParty');

@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         连心桥 · 网络学院 自动学习助手
 // @namespace    lxq.auto.learn
-// @version      1.22.0
+// @version      1.23.0
 // @description  登录后自动播放课程、最高 16x 倍速并锁定（平台改不动）、自动切换下一节、自动确认「继续学习」弹窗、卡顿自动恢复、进度接口留痕。支持 Tampermonkey 与 Chrome 扩展两种装法。
 // @author       YG
 // @match        *://*/*
@@ -34,11 +34,11 @@
   var PAGE = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
   if (PAGE.__LXQ_HOOK__) return;
-  PAGE.__LXQ_HOOK__ = '1.22.0';
+  PAGE.__LXQ_HOOK__ = '1.23.0';
 
   // 无条件打一行：控制台看到它就说明脚本执行了
   try {
-    console.log('%c[连心桥] v1.22.0 脚本已执行 @ ' + location.href,
+    console.log('%c[连心桥] v1.23.0 脚本已执行 @ ' + location.href,
       'color:#2f7ad0;font-weight:bold;font-size:13px');
   } catch (e) {}
 
@@ -67,7 +67,7 @@
     for (var i = 0; i < list.length; i++) fn(list[i], i);
   }
 
-  var VERSION = '1.22.0';
+  var VERSION = '1.23.0';
   var CFG_KEY = 'lxq_auto_config_v1';
   var DONE_KEY = 'lxq_auto_done_v1';
   var CLOSED_KEY = 'lxq_auto_closed_hosts_v1';
@@ -2212,6 +2212,7 @@
         }
       } catch (e) {}
       try { Credit.refresh(); } catch (e) {}      // 一门课结束 → 刷新学时看板
+      try { Party.refreshStats(); } catch (e) {}  // 一门课结束 → 刷新党员专题进度
       Logger.ok('返回清单并重新加载页面（' + (why || '') + '）');
       this.listAt = Date.now();
       try {
@@ -3588,6 +3589,7 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
 .bar i.mid{background:#d9b64a}\
 .cred-at{margin-top:6px;font-size:11px;color:#6f8b9c}\
 .cred-at.stale{color:#d9b64a}\
+.cred-party{margin-top:5px;padding-top:5px;border-top:1px dashed #22313c}\
 .firstrun{margin-top:7px;padding:6px 8px;border-radius:6px;background:#2a2416;border:1px solid #4a3d1f;color:#f0c869;font-size:11px;line-height:1.55}\
 .firstrun b{color:#ffd98a}\
 .stat{margin:7px 0 0;padding:6px 8px;background:#101722;border:1px solid #223045;border-radius:6px;color:#9fd0ff;font-size:11px;word-break:break-all}\
@@ -3855,6 +3857,12 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
         '<div class="bar"><i id="credJiBar" style="width:0%"></i></div>' +
         '<div class="cred-row"><span>网络自学</span><b id="credZiNum">—</b><em id="credZiRate">—</em></div>' +
         '<div class="bar"><i id="credZiBar" style="width:0%"></i></div>' +
+        '<div class="cred-party" id="credParty" style="display:none">' +
+        '<div class="cred-row"><span>党员专题</span><b id="credPartyNum">—</b><em id="credPartyRate">—</em></div>' +
+        '<div class="bar"><i id="credPartyBar" style="width:0%"></i></div>' +
+        '<div class="cred-at" id="credPartyAt"></div>' +
+        '<div class="cred-at" id="credPartyCur"></div>' +
+        '</div>' +
         '<div class="cred-at" id="credAt"></div>' +
         '</div></div>' +
         '<div class="firstrun" id="firstrun">用法：停在「必修课」清单页 → 点「开始学习」，之后全自动（自动扫清单、自动开课、自动切章节）</div>' +
@@ -4023,7 +4031,7 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
       });
 
       Bus.on('queue', function (s) {
-        if (self.el.qstat) self.el.qstat.textContent = s;
+        if (self.el.qstat) self.el.qstat.textContent = Party.decorateStat(s);
         if (self.el.firstrun) self.el.firstrun.style.display = 'none';
       });
 
@@ -4043,10 +4051,10 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
           var nx0 = Queue.next();
           var hs0 = Hours.text();
           if (self.el.qstat) {
-            self.el.qstat.textContent = stageLabel(Queue.stage) +
+            self.el.qstat.textContent = Party.decorateStat(stageLabel(Queue.stage) +
               done0 + '/' + st0.items.length + ' 完成' +
               (nx0 ? ' · 下一门：' + nx0.title.slice(0, 14) : ' · 本阶段完成') +
-              (hs0 ? ' · ' + hs0 : '');
+              (hs0 ? ' · ' + hs0 : ''));
           }
           if (self.el.firstrun) self.el.firstrun.style.display = 'none';
         }
@@ -4088,27 +4096,62 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
       applyOpen(credOpen);
       q('#credHd').addEventListener('click', function () { applyOpen(!credOpen); });
 
+      var fmt1 = function (n) { return (Math.round(Number(n) * 10) / 10).toFixed(1); };
+      var setBar = function (el, pct) {
+        if (!el) return;
+        el.style.width = Math.max(0, Math.min(100, pct)) + '%';
+        el.className = pct >= 99.5 ? 'ok' : (pct >= 70 ? '' : 'mid');
+      };
+
+      // 党员专题：只有成功读到过学时数据（Party.statsSave）才显示这一节；否则整块隐藏
+      var renderParty = function (s) {
+        s = s || Party.statsLoad();
+        var box = q('#credParty');
+        if (!box) return;
+        if (!s) { box.style.display = 'none'; return; }
+        box.style.display = 'block';
+        var p = Number(s.progress) || 0;
+        if (q('#credPartyNum')) q('#credPartyNum').textContent = fmt1(s.reqCreditDone) + ' / ' + fmt1(s.reqCredit) + ' 学时';
+        if (q('#credPartyRate')) q('#credPartyRate').textContent = p.toFixed(2) + '%';
+        setBar(q('#credPartyBar'), p);
+        if (q('#credPartyAt')) {
+          var pt = new Date(s.at || Date.now());
+          var pmins = Math.round((Date.now() - (s.at || 0)) / 60000);
+          q('#credPartyAt').textContent = '已完成 ' + s.reqDone + ' / ' + s.reqTotal + ' 门 · 更新于 ' +
+            ('0' + pt.getHours()).slice(-2) + ':' + ('0' + pt.getMinutes()).slice(-2) +
+            (pmins >= 10 ? '（' + pmins + ' 分钟前）' : '');
+          q('#credPartyAt').className = 'cred-at' + (pmins >= 10 ? ' stale' : '');
+        }
+        if (q('#credPartyCur')) {
+          var cur = q('#credPartyCur');
+          if (s.reqDone >= s.reqTotal) { cur.textContent = '必修已全部完成'; cur.title = ''; }
+          else if (s.currentTitle) {
+            cur.textContent = '当前：' + String(s.currentTitle).slice(0, 30) +
+              '（' + (Math.round(Number(s.currentPct) * 100) / 100) + '%）';
+            cur.title = s.currentTitle;
+          } else { cur.textContent = ''; cur.title = ''; }
+        }
+      };
+
       var renderCredit = function (d) {
         d = d || Credit.load();
-        var fmt1 = function (n) { return (Math.round(Number(n) * 10) / 10).toFixed(1); };
+        var ps = null;
+        try { ps = Party.statsLoad(); } catch (e) {}
+        var partyTail = ps ? ' · 党员专题 ' + (Number(ps.progress) || 0).toFixed(1) + '%' : '';
         if (!d) {
-          if (q('#credBrief')) q('#credBrief').textContent = '集中培训 — · 网络自学 —';
+          if (q('#credBrief')) q('#credBrief').textContent = '集中培训 — · 网络自学 —' + partyTail;
+          renderParty(ps);
           return;
         }
         var ji = d.ji || {}, zi = d.zi || {};
         var jr = isFinite(ji.rate) ? ji.rate : (ji.total ? ji.done / ji.total * 100 : 0);
         var zr = isFinite(zi.rate) ? zi.rate : (zi.total ? zi.done / zi.total * 100 : 0);
         if (q('#credBrief')) q('#credBrief').textContent =
-          '集中培训 ' + jr.toFixed(1) + '% · 网络自学 ' + zr.toFixed(1) + '%';
+          '集中培训 ' + jr.toFixed(1) + '% · 网络自学 ' + zr.toFixed(1) + '%' + partyTail;
         if (q('#credJiNum')) q('#credJiNum').textContent = fmt1(ji.done) + ' / ' + fmt1(ji.total) + ' 学时';
         if (q('#credZiNum')) q('#credZiNum').textContent = fmt1(zi.done) + ' / ' + fmt1(zi.total) + ' 学时';
         if (q('#credJiRate')) q('#credJiRate').textContent = jr.toFixed(2) + '%';
         if (q('#credZiRate')) q('#credZiRate').textContent = zr.toFixed(2) + '%';
-        var setBar = function (el, pct) {
-          if (!el) return;
-          el.style.width = Math.max(0, Math.min(100, pct)) + '%';
-          el.className = pct >= 99.5 ? 'ok' : (pct >= 70 ? '' : 'mid');
-        };
         setBar(q('#credJiBar'), jr);
         setBar(q('#credZiBar'), zr);
         if (q('#credAt')) {
@@ -4119,8 +4162,15 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
             (mins >= 10 ? '（' + mins + ' 分钟前，取数可能失败）' : '');
           q('#credAt').className = 'cred-at' + (mins >= 10 ? ' stale' : '');
         }
+        renderParty(ps);
       };
       Bus.on('credit', renderCredit);
+      Bus.on('party-stats', function (s) {
+        renderCredit(Credit.load());
+        try {
+          if (Party.isCurrentClass() && self.el.qstat) self.el.qstat.textContent = Party.decorateStat('');
+        } catch (e) {}
+      });
       renderCredit(Credit.load());
 
       Bus.on('log', function (e) { self.renderLog(); });
@@ -4577,16 +4627,109 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
       (data.courseList || []).forEach(function (u) { (u.courseArr || []).forEach(function (c) { arr.push(c); }); });
       var out = { name: data.name || this.NAME, total: arr.length, reqTotal: 0, reqDone: 0, reqCredit: 0, reqCreditDone: 0,
         progress: Number(data.myClassProgress) || 0, completeCredit: Number(data.completeCourseCredit) || 0,
-        requiredCredit: Number(data.requiredCredit) || 0, totalCredit: Number(data.totalCredit) || 0 };
+        requiredCredit: Number(data.requiredCredit) || 0, totalCredit: Number(data.totalCredit) || 0,
+        currentTitle: '', currentPct: 0, electTotal: 0, electCredit: 0 };
       arr.forEach(function (c) {
-        if (!c.isRequired) return;
+        if (!c.isRequired) { out.electTotal++; out.electCredit += Number(c.credit) || 0; return; }
         out.reqTotal++;
         var cr = Number(c.credit) || 0;
         out.reqCredit += cr;
         var pct = c.myCourseProgress == null ? 0 : Number(c.myCourseProgress) || 0;
         if (pct >= 99.5) { out.reqDone++; out.reqCreditDone += cr; }
+        else if (!out.currentTitle || (pct > 0 && out.currentPct <= 0)) {
+          out.currentTitle = String(c.name || ''); out.currentPct = pct;
+        }
       });
       return out;
+    },
+
+    /* ---------- 党员专题进度看板（成功读到过学时才显示） ---------- */
+    STATS_KEY: 'lxq_party_stats_v1',
+    _statsBusy: false,
+    _statsLast: null,
+    _statsTimer: null,
+
+    statsLoad: function () {
+      try {
+        var s = JSON.parse(localStorage.getItem(this.STATS_KEY) || 'null');
+        if (!s || !s.reqTotal) return null;
+        var uid = Net.userId();
+        if (s.uid && uid && s.uid !== uid) return null;      // 换账号不显示上一个账号的党员进度
+        return s;
+      } catch (e) { return null; }
+    },
+    statsSave: function (s) {
+      this._statsLast = s;
+      try { localStorage.setItem(this.STATS_KEY, JSON.stringify(s)); } catch (e) {}
+      try { Bus.emit('party-stats', s); } catch (e) {}
+      return s;
+    },
+    saveStats: function (id, data) {
+      var s = this.statsOf(data);
+      s.id = id;
+      s.uid = Net.userId();
+      s.at = Date.now();
+      return this.statsSave(s);
+    },
+    isCurrentClass: function () {
+      try {
+        var st = Queue.load();
+        var id = localStorage.getItem('lxq_party_class_v1') || '';
+        return !!(id && st && st.classId === id);
+      } catch (e) { return false; }
+    },
+    // 党员专题学习时，把状态栏里的「必修课 x/y 完成…」换成带学时的进度
+    decorateStat: function (base) {
+      if (!this.isCurrentClass()) return base;
+      var s = this.statsLoad();
+      if (!s) return base;
+      var f1 = function (n) { return (Math.round(Number(n) * 10) / 10).toFixed(1); };
+      var pct = Number(s.progress) || 0;
+      var pctTxt = String(Math.round(pct * 100) / 100);
+      var items = (Queue.load() || {}).items || [];
+      var nx = null;
+      for (var i = 0; i < items.length; i++) { if (!items[i].completed && !items[i].skipped) { nx = items[i]; break; } }
+      var out = '党员专题 ' + s.reqDone + '/' + s.reqTotal + ' 门 · ' +
+        f1(s.reqCreditDone) + '/' + f1(s.reqCredit) + ' 学时 · ' + pctTxt + '%';
+      if (s.reqDone >= s.reqTotal) out += ' · 已完成';
+      else if (nx) out += ' · 下一门：' + String(nx.title || '').slice(0, 14);
+      return out;
+    },
+
+    // 刷新党员专题进度：点按钮读到时 / 学完一门回清单时 / 每 10 分钟
+    refreshStats: function () {
+      var self = this;
+      var id = '';
+      try { id = localStorage.getItem('lxq_party_class_v1') || ''; } catch (e) {}
+      if (!id) return Promise.resolve(null);
+      if (this._statsBusy) return Promise.resolve(this._statsLast || this.statsLoad());
+      this._statsBusy = true;
+      return this.detail(id).then(function (data) {
+        self._statsBusy = false;
+        if (!data || !self.matchName(data.name)) return null;
+        var old = self.statsLoad();
+        var s = self.saveStats(id, data);
+        if (!old || old.reqDone !== s.reqDone || Math.abs((Number(old.reqCreditDone) || 0) - s.reqCreditDone) > 0.001 ||
+            Math.abs((Number(old.progress) || 0) - s.progress) > 0.001) {
+          Logger.ok('党员专题学习进度：已完成 ' + s.reqDone + '/' + s.reqTotal + ' 门 · ' +
+            (Math.round(s.reqCreditDone * 10) / 10).toFixed(1) + '/' + (Math.round(s.reqCredit * 10) / 10).toFixed(1) +
+            ' 学时 · ' + s.progress + '%');
+        }
+        return s;
+      }, function (err) {
+        self._statsBusy = false;
+        Logger.dbg('党员专题学时刷新失败：' + ((err && err.message) || err));
+        return null;
+      });
+    },
+    initProgress: function () {
+      var self = this;
+      var id = '';
+      try { id = localStorage.getItem('lxq_party_class_v1') || ''; } catch (e) {}
+      if (!id) return;                        // 从没开启过党员专题：不请求、不显示
+      setTimeout(function () { try { self.refreshStats(); } catch (e) {} }, 4000);
+      if (this._statsTimer) clearInterval(this._statsTimer);
+      this._statsTimer = setInterval(function () { try { self.refreshStats(); } catch (e) {} }, 600000);
     },
 
     // 已经在党员专题页面：确认班名 → 记学时 → 锁定学习区 + 开始学习
@@ -4594,6 +4737,10 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
       var s = this.statsOf(data);
       this.clearFlow();
       try { localStorage.setItem('lxq_party_class_v1', id); } catch (e) {}
+      s.id = id;
+      s.uid = Net.userId();
+      s.at = Date.now();
+      this.statsSave(s);
       Logger.ok('党员专题学习：' + s.name + ' · 必修 ' + s.reqTotal + ' 门 / ' + s.reqCredit + ' 学时' +
         ' · 已完成 ' + s.reqDone + ' 门 / ' + s.reqCreditDone + ' 学时 · 总进度 ' + s.progress + '%');
       if (s.reqDone >= s.reqTotal && s.reqTotal > 0) Logger.info('党员专题学习：必修课已全部完成');
@@ -4627,6 +4774,7 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
             self.startFind();
           } else {
             self.clearFlow();
+            try { Config.patch({ partyMode: false }); } catch (e) {}
             Logger.warn('党员专题学习：当前页面不是党员专题学习页面');
           }
           return;
@@ -4643,6 +4791,7 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
       }, function (err) {
         self._busy = false;
         self.clearFlow();
+        try { Config.patch({ partyMode: false }); } catch (e) {}
         Logger.warn('党员专题学习：读取学时信息失败（' + ((err && err.message) || err) + '），请刷新后再点「党员专题学习」');
         Status.set('党员专题信息读取失败，请刷新后再点「党员专题学习」');
       });
@@ -4665,6 +4814,7 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
         }
         if (!cand) {
           self.clearFlow();
+          try { Config.patch({ partyMode: false }); } catch (e) {}
           Logger.warn('党员专题学习：未找到「' + self.NAME + '」板块。请你在「专题培训」页面里自己打开党员专题学习，然后点面板上的「党员专题学习」按钮。');
           Status.set('未找到党员专题学习板块：请手动打开后，再点「党员专题学习」');
           return;
@@ -4675,6 +4825,7 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
       }, function (err) {
         self._busy = false;
         self.clearFlow();
+        try { Config.patch({ partyMode: false }); } catch (e) {}
         Logger.warn('党员专题学习：读取专题列表失败（' + ((err && err.message) || err) + '），请稍后再点一次');
         Status.set('党员专题列表读取失败，请再点「党员专题学习」');
       });
@@ -4887,6 +5038,8 @@ input[type=number]{all:unset;width:56px;background:#1d2735;border:1px solid #2b3
 
     // 党员专题学习：点过「党员专题学习」后，页面加载/跳转回来继续查找或开始
     try { Party.resume(); } catch (e) {}
+    // 党员专题进度：成功读过学时才显示；每 10 分钟随学时看板一起刷新
+    try { Party.initProgress(); } catch (e) {}
 
     // 精品课程页：自动拉取学分面板与课程列表
     if (/\/course/i.test(location.pathname) || Queue.stage === 'self') {
